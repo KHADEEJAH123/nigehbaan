@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from nigehbaan.data.open_meteo import fetch_live_sindh_snapshot
 from nigehbaan.data.sindh_catalog import get_sindh_union_councils
 from nigehbaan.evaluation.run_replay import run_full_evaluation
 from nigehbaan.governance.alerts import GrievanceChannel, generate_inclusive_alert_packet
 from nigehbaan.governance.audit_log import TamperEvidentAuditLog
+from nigehbaan.governance.dispatcher import DispatchTargets, dispatch_realtime_alert
 from nigehbaan.governance.hitl_workflow import DecisionAction, HITLDecisionManager, Role
 from nigehbaan.governance.red_team import run_red_team_suite, validate_sensor_telemetry
 
@@ -34,6 +38,8 @@ app.add_middleware(
 
 # In-memory operational state seeded deterministically on startup
 _EVAL_CACHE: dict[str, Any] = {}
+_LIVE_CACHE: dict[str, Any] = {"data": None, "expires_at": None}
+_LIVE_TTL = timedelta(minutes=10)
 _AUDIT_LOG = TamperEvidentAuditLog()
 _HITL_MANAGER = HITLDecisionManager(_AUDIT_LOG)
 _GRIEVANCE_CHANNEL = GrievanceChannel(_AUDIT_LOG)
@@ -44,6 +50,26 @@ def _get_eval() -> dict[str, Any]:
     if not _EVAL_CACHE:
         _EVAL_CACHE.update(run_full_evaluation(seed=42))
     return _EVAL_CACHE
+
+
+def _get_live_sindh(refresh: bool = False) -> dict[str, Any]:
+    now = datetime.now(timezone.utc)
+    cached = _LIVE_CACHE["data"]
+    expires = _LIVE_CACHE["expires_at"]
+    if not refresh and cached is not None and expires is not None and now < expires:
+        return cached
+    try:
+        live = fetch_live_sindh_snapshot(list(_PROFILES.values()))
+    except (httpx.HTTPError, ValueError) as exc:
+        if cached is not None:
+            return {**cached, "stale_cache_warning": f"Live refresh failed: {exc}"}
+        raise HTTPException(
+            status_code=502,
+            detail=f"Unable to fetch live Open-Meteo data: {exc}",
+        ) from exc
+    _LIVE_CACHE["data"] = live
+    _LIVE_CACHE["expires_at"] = now + _LIVE_TTL
+    return live
 
 
 class DecisionSubmitRequest(BaseModel):
@@ -59,6 +85,31 @@ class DecisionSubmitRequest(BaseModel):
     officer_role: Role
     sender_id: str = "PDMA-SINDH-VERIFIED"
     extra_metadata: dict[str, Any] | None = None
+    notify_ntfy_topic: str | None = None
+    notify_webhook_url: str | None = None
+    notify_telegram_bot_token: str | None = None
+    notify_telegram_chat_id: str | None = None
+
+
+class AlertDispatchRequest(BaseModel):
+    uc_name: str = "Johi Town & Kirthar Foothills"
+    district: str = "Dadu"
+    warning_level: str = "LEVEL-3 EVACUATE"
+    verification_token: str = "PDMA-VERIFIED"
+    title: str | None = None
+    message: str
+    urdu_summary: str = ""
+    ntfy_topic: str | None = None
+    webhook_url: str | None = None
+    telegram_bot_token: str | None = None
+    telegram_chat_id: str | None = None
+
+
+class AlertTestRequest(BaseModel):
+    ntfy_topic: str | None = None
+    webhook_url: str | None = None
+    telegram_bot_token: str | None = None
+    telegram_chat_id: str | None = None
 
 
 class GrievanceRequest(BaseModel):
@@ -84,6 +135,27 @@ def health() -> dict[str, Any]:
 @app.get("/api/evaluation")
 def get_evaluation() -> dict[str, Any]:
     return _get_eval()
+
+
+@app.get("/api/live/sindh")
+def get_live_sindh(refresh: bool = False) -> dict[str, Any]:
+    """Fetch real-time Open-Meteo Weather & GloFAS v4 flood telemetry for all 24 Sindh UCs."""
+    return _get_live_sindh(refresh=refresh)
+
+
+@app.get("/api/live/uc/{uc_id}")
+def get_live_uc(uc_id: str, refresh: bool = False) -> dict[str, Any]:
+    """Fetch real-time 20-day weather & GloFAS river discharge series for a specific union council."""
+    if uc_id not in _PROFILES:
+        raise HTTPException(status_code=404, detail=f"Unknown union council: {uc_id}")
+    live = _get_live_sindh(refresh=refresh)
+    uc_row = next(r for r in live["union_councils"] if r["uc_id"] == uc_id)
+    return {
+        "source": live["source"],
+        "fetched_at_utc": live["fetched_at_utc"],
+        "union_council": uc_row,
+        "hydrograph": live["hydrographs"][uc_id],
+    }
 
 
 @app.post("/api/hitl/decision")
@@ -126,9 +198,33 @@ def submit_hitl_decision(req: DecisionSubmitRequest) -> dict[str, Any]:
         sender_id=rec.sender_id,
         verification_token=rec.verification_token,
     )
+    targets = DispatchTargets.with_env_defaults(
+        ntfy_topic=req.notify_ntfy_topic,
+        webhook_url=req.notify_webhook_url,
+        telegram_bot_token=req.notify_telegram_bot_token,
+        telegram_chat_id=req.notify_telegram_chat_id,
+    )
+    dispatch_res = None
+    if targets.has_any():
+        try:
+            dispatch_res = dispatch_realtime_alert(
+                title=f"[PDMA-SINDH-VERIFIED] {rec.final_level}: {profile.uc_name} ({profile.district})",
+                message=alert_pkt.sms_english,
+                urdu_summary=alert_pkt.sms_urdu,
+                warning_level=rec.final_level,
+                verification_token=rec.verification_token,
+                uc_name=profile.uc_name,
+                district=profile.district,
+                targets=targets,
+                audit_log=_AUDIT_LOG,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     return {
         "decision": rec.to_dict(),
         "alert_packet": alert_pkt.to_dict(),
+        "realtime_dispatch": dispatch_res,
         "governance_kpis": _HITL_MANAGER.governance_metrics(),
     }
 
@@ -181,3 +277,54 @@ def red_team() -> dict[str, Any]:
 def check_telemetry(req: TelemetryCheckRequest) -> dict[str, Any]:
     ok, msg = validate_sensor_telemetry(req.rainfall_mm, req.discharge_m3s, req.soil_moisture)
     return {"valid": ok, "message": msg}
+
+
+@app.post("/api/alerts/dispatch")
+def dispatch_alert_endpoint(req: AlertDispatchRequest) -> dict[str, Any]:
+    targets = DispatchTargets.with_env_defaults(
+        ntfy_topic=req.ntfy_topic,
+        webhook_url=req.webhook_url,
+        telegram_bot_token=req.telegram_bot_token,
+        telegram_chat_id=req.telegram_chat_id,
+    )
+    try:
+        return dispatch_realtime_alert(
+            title=req.title or f"[Nigehbaan] {req.warning_level}: {req.uc_name} ({req.district})",
+            message=req.message,
+            urdu_summary=req.urdu_summary,
+            warning_level=req.warning_level,
+            verification_token=req.verification_token,
+            uc_name=req.uc_name,
+            district=req.district,
+            targets=targets,
+            audit_log=_AUDIT_LOG,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/alerts/test")
+def send_test_alert(req: AlertTestRequest) -> dict[str, Any]:
+    targets = DispatchTargets.with_env_defaults(
+        ntfy_topic=req.ntfy_topic,
+        webhook_url=req.webhook_url,
+        telegram_bot_token=req.telegram_bot_token,
+        telegram_chat_id=req.telegram_chat_id,
+    )
+    try:
+        return dispatch_realtime_alert(
+            title="Nigehbaan Real-Time Alert Test (Sindh)",
+            message=(
+                "Test connection successful! When a PDMA Duty Officer signs an emergency flood alert "
+                "for Dadu or any Sindh district, you will receive it here instantly."
+            ),
+            urdu_summary="نگہبان ٹیسٹ الرٹ: آپ کا فون/ڈیش بورڈ اب لائیو سیلاب وارننگ وصول کرنے کے لیے منسلک ہے۔",
+            warning_level="LEVEL-2 WATCH",
+            verification_token="TEST-VERIFIED",
+            uc_name="Dadu Pilot",
+            district="Dadu",
+            targets=targets,
+            audit_log=_AUDIT_LOG,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc

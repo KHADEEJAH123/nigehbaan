@@ -20,7 +20,7 @@
 
 Nigehbaan treats AI governance as a **first-class engineering deliverable** rather than a post-hoc checklist:
 
-1. **Aggregate Data Layer (`backend/nigehbaan/data/`)**: Calibrated hydro-meteorological sequences (ERA5-Land / GPM IMERG profile), Sentinel-1 SAR backscatter tiles, and Cutter-adapted Union-Council Social Vulnerability Index (SoVI). Strict union-council aggregation with automated PII rejection (Risk R5).
+1. **Aggregate Data Layer (`backend/nigehbaan/data/`)**: Calibrated hydro-meteorological sequences (ERA5-Land / GPM IMERG profile), **live real-time Open-Meteo Weather + Copernicus GloFAS v4 river discharge feed (`open_meteo.py`)**, Sentinel-1 SAR backscatter tiles, and Cutter-adapted Union-Council Social Vulnerability Index (SoVI). Strict union-council aggregation with automated PII rejection (Risk R5).
 2. **Governed AI Models (`backend/nigehbaan/models/`)**:
    - **LSTM Rainfall–Runoff Forecaster (`lstm_forecaster.py`)**: 1–5 day lead forecasts with split-conformal 90% prediction intervals stratified by gauge density, recall-oriented thresholds in Q1–Q2/sparsely gauged catchments (Risk R1), and SHAP/perturbation driver explanations.
    - **Sentinel-1 SAR U-Net Mapper (`sar_unet.py`)**: Multi-scale encoder–decoder segmentation over VV/VH backscatter reporting Rural vs. Urban IoU separately with an explicit Urban Double-Bounce Uncertainty Flag (Risk R9).
@@ -30,8 +30,8 @@ Nigehbaan treats AI governance as a **first-class engineering deliverable** rath
    - **Tamper-Evident Audit Ledger (`audit_log.py`)**: Append-only SHA-256 hash-chained & HMAC-SHA256 signed log (Risk R7).
    - **Disaggregated Fairness & Drift Monitor (`fairness_audit.py`)**: Disaggregates NSE, KGE, POD, FAR, CSI across wealth quintiles (Q1–Q5), gauge density, and rural–urban strata; tracks Population Stability Index (PSI) climate drift (Risk R6).
    - **Automated Red-Team Suite (`red_team.py`)**: 6 adversarial scenarios (spoofed alerts, corrupted telemetry, RBAC escalation, rubber-stamp bypass, PII injection, ledger tampering).
-   - **Inclusive Dissemination & Grievance Channel (`alerts.py`)**: Verified Urdu, Sindhi & English SMS + IVR voice scripts, Lady Health Worker (LHW) & mosque announcement cascades (addressing Pakistan's 27% female mobile ownership gap, Risk R4), and anonymous community grievance tickets (Risk R10).
-4. **Interactive HITL Web Portal (`frontend/`)**: React + TypeScript + Vite PDMA Duty Officer dashboard with live hydrograph uncertainty bands, relief equity comparison, interactive RBAC sign-off, live SHA-256 tamper simulation, and Urdu/Sindhi alert previews.
+   - **Inclusive Dissemination, Real-Time Push & Grievance Channel (`alerts.py`, `dispatcher.py`)**: Verified Urdu, Sindhi & English SMS + IVR voice scripts, Lady Health Worker (LHW) & mosque announcement cascades (addressing Pakistan's 27% female mobile ownership gap, Risk R4), **real-time push delivery (`ntfy.sh`, Discord/Slack webhooks, Telegram Bot, and browser notifications)**, and anonymous community grievance tickets (Risk R10).
+4. **Interactive Live HITL Web Portal (`frontend/`)**: React + TypeScript + Vite PDMA portal featuring a **Live Sindh Flood & Rain Monitor** (Open-Meteo + GloFAS v4), interactive hover hydrograph & rain/soil charts, live priority weight simulator, interactive RBAC sign-off, real-time alert receiver setup, live SHA-256 tamper simulation, and Urdu/Sindhi alert previews with audio playback.
 5. **Reusable AI Governance Toolkit (`governance_toolkit/`)**: 9 institutional documents (Policy, RACI Matrix, Living Risk Register, AIA, Incident/Decommissioning Plan, Model Cards, Datasheets, Independent Audit Checklist, and Policy Brief for PDMA Sindh & National AI Council).
 6. **IEEE Conference Report (`report/`)**: Max 6-page IEEE formatted LaTeX manuscript & compiled PDF with reproducible figures and tables.
 

@@ -6039,9 +6039,9 @@
         "officer_role": "PDMA_DUTY_OFFICER",
         "sender_id": "PDMA-SINDH-VERIFIED",
         "verification_token": "9823AD84D32B153D",
-        "timestamp_utc": "2026-12-17T03:21:05.181160+00:00",
+        "timestamp_utc": "2026-12-17T19:45:59.750269+00:00",
         "audit_seq": 1,
-        "audit_hash": "d2bc1ec239f3a7c1706df3f3a4605dc1fabb696358e079631bec55b932fa88eb"
+        "audit_hash": "17b1beec86ce9e0713efdef2efb7a4bf3ba9a8792eab2bc783e0d60ff553b8bd"
       },
       {
         "decision_id": "DEC-0002",
@@ -6059,9 +6059,9 @@
         "officer_role": "PDMA_DUTY_OFFICER",
         "sender_id": "PDMA-SINDH-VERIFIED",
         "verification_token": "8CEB01DE697BEE66",
-        "timestamp_utc": "2026-12-17T03:21:05.181160+00:00",
+        "timestamp_utc": "2026-12-17T19:45:59.750269+00:00",
         "audit_seq": 2,
-        "audit_hash": "a2ef85980b0e12e70c9ba55b0863ca1787f0503f41b9eb055148588107209132"
+        "audit_hash": "0c7cb02733b77efca9b49e0fc594cce61eb480a26986c26c5f35820568810716"
       },
       {
         "decision_id": "DEC-0003",
@@ -6079,9 +6079,9 @@
         "officer_role": "PDMA_DUTY_OFFICER",
         "sender_id": "PDMA-SINDH-VERIFIED",
         "verification_token": "6C485058BF442DCD",
-        "timestamp_utc": "2026-12-17T03:21:05.181160+00:00",
+        "timestamp_utc": "2026-12-17T19:45:59.750269+00:00",
         "audit_seq": 3,
-        "audit_hash": "7d7fe5a8a578396e8fe5957a38544451661a3973b21152debe4d94e1f703f148"
+        "audit_hash": "8128c57535abe48b059ee6dced14331878bccc6fd7e83fe345a83239db796d60"
       },
       {
         "decision_id": "DEC-0004",
@@ -6099,9 +6099,9 @@
         "officer_role": "PDMA_DUTY_OFFICER",
         "sender_id": "PDMA-SINDH-VERIFIED",
         "verification_token": "7C8F90AC422D9487",
-        "timestamp_utc": "2026-12-17T03:21:05.181160+00:00",
+        "timestamp_utc": "2026-12-17T19:45:59.750269+00:00",
         "audit_seq": 4,
-        "audit_hash": "f7ccf51e2730a9d2d967b5cfb9cfb511264392992cccac0e54bc75eebf12c4f8"
+        "audit_hash": "5e6aa1242367b5a61f6b1bce047c9ceeececab7662b642e193ccbc009a809e46"
       },
       {
         "decision_id": "DEC-0005",
@@ -6119,9 +6119,9 @@
         "officer_role": "PDMA_DUTY_OFFICER",
         "sender_id": "PDMA-SINDH-VERIFIED",
         "verification_token": "B96E905B0DF25D0C",
-        "timestamp_utc": "2026-12-17T03:21:05.197521+00:00",
+        "timestamp_utc": "2026-12-17T19:45:59.750269+00:00",
         "audit_seq": 5,
-        "audit_hash": "397cd6df00fd9c1837746dff136c7c08823b4386d8c0175f83b5f9018726c0b5"
+        "audit_hash": "6570b948806dec07989f29e536641878d8f227e17b011e181bcee77a14a654fe"
       },
       {
         "decision_id": "DEC-0006",
@@ -6139,15 +6139,15 @@
         "officer_role": "PDMA_DUTY_OFFICER",
         "sender_id": "PDMA-SINDH-VERIFIED",
         "verification_token": "84B95D4FC127BCD2",
-        "timestamp_utc": "2026-12-17T03:21:05.197521+00:00",
+        "timestamp_utc": "2026-12-17T19:45:59.750269+00:00",
         "audit_seq": 6,
-        "audit_hash": "9dedf647c27e76ad3515e962c7d79ebe4426247f73fb8496a96f238f339b57f7"
+        "audit_hash": "d877f63ef34e71e6d38d267858dec683f3ff40e4ffbecad18b6c23aced9b8651"
       }
     ],
     "audit_log_entries": [
       {
         "seq": 1,
-        "timestamp_utc": "2026-12-17T03:21:05.197521+00:00",
+        "timestamp_utc": "2026-12-17T19:45:59.750269+00:00",
         "event_type": "COMMUNITY_GRIEVANCE_LOGGED",
         "actor_id": "COMMUNITY_CHANNEL_ANON",
         "actor_role": "COMMUNITY_MEMBER",
@@ -6159,12 +6159,12 @@
           "language": "Sindhi"
         },
         "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
-        "entry_hash": "8c282a08e560c6e5c12fe19d290a2fbc457b9f3c8b5f353084c4ebe2e7b66fb6",
-        "hmac_signature": "b8a1cb64eb8cfde15853b2341f6de1ddaedd3780959e48c407c01b0b8ca45e7a"
+        "entry_hash": "bc3f4abc4deb143b153b81f31d31e8aecaf83d7d7e4463dca0e37583b0b92f2e",
+        "hmac_signature": "c5a114d418e6b590d120cd178f4837bfbbc5969e775297749fa850f03a73ece6"
       },
       {
         "seq": 2,
-        "timestamp_utc": "2026-12-17T03:21:05.197521+00:00",
+        "timestamp_utc": "2026-12-17T19:45:59.750269+00:00",
         "event_type": "COMMUNITY_GRIEVANCE_LOGGED",
         "actor_id": "COMMUNITY_CHANNEL_ANON",
         "actor_role": "COMMUNITY_MEMBER",
@@ -6175,9 +6175,9 @@
           "category": "INEQUITABLE_RELIEF",
           "language": "Urdu"
         },
-        "prev_hash": "8c282a08e560c6e5c12fe19d290a2fbc457b9f3c8b5f353084c4ebe2e7b66fb6",
-        "entry_hash": "213aaa34a8801982bd66b162f36007a5053c329a7f06987b8f5f319186ccf136",
-        "hmac_signature": "a8ccfe48b85c2205bd0b3ce831924d4067cec6d7b407d31503d125701256f306"
+        "prev_hash": "bc3f4abc4deb143b153b81f31d31e8aecaf83d7d7e4463dca0e37583b0b92f2e",
+        "entry_hash": "aa2135ac3c3670df2a011dbb072375328c8dd865ec159fda4ca61a64d603d2e8",
+        "hmac_signature": "05eb3ef816163c89af60238f3b3c204ed145f14b3350239e88cc71044d12badf"
       }
     ],
     "sample_multilingual_alerts": [
@@ -6329,7 +6329,7 @@
         "language": "Sindhi",
         "description": "Women-headed households in Chhinni west hamlet received SMS late; requested earlier mosque & LHW announcement.",
         "status": "OPEN",
-        "submitted_at_utc": "2026-12-17T03:21:05.197521+00:00",
+        "submitted_at_utc": "2026-12-17T19:45:59.750269+00:00",
         "audit_seq": 1
       },
       {
@@ -6340,7 +6340,7 @@
         "language": "Urdu",
         "description": "Qubo Saeed Khan border villages request verification of boat access and drinking water pack allocation.",
         "status": "OPEN",
-        "submitted_at_utc": "2026-12-17T03:21:05.197521+00:00",
+        "submitted_at_utc": "2026-12-17T19:45:59.750269+00:00",
         "audit_seq": 2
       }
     ],

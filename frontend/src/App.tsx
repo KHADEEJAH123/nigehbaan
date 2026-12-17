@@ -1,12 +1,32 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { EVALUATION_SNAPSHOT } from "./data/snapshot";
-import { OverviewPanel } from "./components/OverviewPanel";
-import { ForecastSarPanel } from "./components/ForecastSarPanel";
+import { fetchLiveSindhData, type LiveSindhData } from "./data/liveClient";
+import { LiveMonitorPanel } from "./components/LiveMonitorPanel";
 import { ReliefHitlPanel } from "./components/ReliefHitlPanel";
-import { AlertsGrievancePanel } from "./components/AlertsGrievancePanel";
-import { GovernanceAuditPanel } from "./components/GovernanceAuditPanel";
+import { AlertsGrievancePanel, type ReceiverConfig } from "./components/AlertsGrievancePanel";
+import { TrustSafetyPanel } from "./components/TrustSafetyPanel";
+import { BenchmarksPanel } from "./components/BenchmarksPanel";
 
-type TabId = "overview" | "forecast" | "relief" | "alerts" | "audit";
+const RECEIVER_STORAGE_KEY = "nigehbaan_receiver_v1";
+
+function loadReceiverConfig(): ReceiverConfig {
+  try {
+    const raw = localStorage.getItem(RECEIVER_STORAGE_KEY);
+    if (raw) return JSON.parse(raw) as ReceiverConfig;
+  } catch {
+    // Ignore storage errors
+  }
+  return {
+    ntfyTopic: "nigehbaan-sindh-live",
+    webhookUrl: "",
+    telegramBotToken: "",
+    telegramChatId: "",
+    browserPushEnabled: false,
+    autoPushOnApprove: true,
+  };
+}
+
+type TabId = "live" | "relief" | "alerts" | "safety" | "benchmarks";
 type Role = "PDMA_DUTY_OFFICER" | "GOVERNANCE_AUDITOR" | "COMMUNITY_VIEWER";
 
 async function sha256Hex(text: string): Promise<string> {
@@ -18,9 +38,135 @@ async function sha256Hex(text: string): Promise<string> {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<TabId>("overview");
-  const [season, setSeason] = useState<"2022" | "2025">("2022");
+  const [activeTab, setActiveTab] = useState<TabId>("live");
   const [role, setRole] = useState<Role>("PDMA_DUTY_OFFICER");
+  const [showGuide, setShowGuide] = useState<boolean>(true);
+  const [signOffUcId, setSignOffUcId] = useState<string>("UC-DAD-01");
+  const [receiverConfig, setReceiverConfig] = useState<ReceiverConfig>(() => loadReceiverConfig());
+
+  const updateReceiverConfig = (next: ReceiverConfig) => {
+    setReceiverConfig(next);
+    try {
+      localStorage.setItem(RECEIVER_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const fireBrowserNotification = (title: string, body: string) => {
+    if (
+      receiverConfig.browserPushEnabled &&
+      typeof window !== "undefined" &&
+      "Notification" in window &&
+      Notification.permission === "granted"
+    ) {
+      new Notification(title, { body });
+    }
+  };
+
+  const handleSendTestAlert = async (): Promise<{ ok: boolean; message: string }> => {
+    fireBrowserNotification(
+      "Nigehbaan Test Flood Alert",
+      "Your device is connected to receive live Sindh flood warnings."
+    );
+    try {
+      const res = await fetch("/api/alerts/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ntfy_topic: receiverConfig.ntfyTopic || null,
+          webhook_url: receiverConfig.webhookUrl || null,
+          telegram_bot_token: receiverConfig.telegramBotToken || null,
+          telegram_chat_id: receiverConfig.telegramChatId || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        return { ok: false, message: json.detail || "Failed to send test alert." };
+      }
+      const okTargets = (json.deliveries || [])
+        .filter((d: any) => d.ok)
+        .map((d: any) => d.target);
+      if (okTargets.length > 0) {
+        return {
+          ok: true,
+          message: `Live test alert delivered to: ${okTargets.join(", ")}. Check your ntfy app/browser feed or Discord/Telegram!`,
+        };
+      }
+      return {
+        ok: false,
+        message: `Delivery attempted but failed: ${JSON.stringify(json.deliveries)}`,
+      };
+    } catch {
+      return {
+        ok: receiverConfig.browserPushEnabled,
+        message: receiverConfig.browserPushEnabled
+          ? "Browser popup sent! Start the local FastAPI backend (uvicorn) to also push to ntfy.sh phone/Discord/Telegram."
+          : "FastAPI backend is not running locally. Start uvicorn for ntfy/Discord/Telegram push, or click Enable Browser Popups.",
+      };
+    }
+  };
+
+  const handleDispatchAlertPacket = async (pkt: any): Promise<{ ok: boolean; message: string }> => {
+    fireBrowserNotification(
+      `[PDMA-SINDH] ${pkt.warning_level}: ${pkt.uc_name}`,
+      pkt.sms_english
+    );
+    try {
+      const res = await fetch("/api/alerts/dispatch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          uc_name: pkt.uc_name,
+          district: pkt.district,
+          warning_level: pkt.warning_level,
+          verification_token: pkt.verification_token,
+          message: pkt.sms_english,
+          urdu_summary: pkt.sms_urdu,
+          ntfy_topic: receiverConfig.ntfyTopic || null,
+          webhook_url: receiverConfig.webhookUrl || null,
+          telegram_bot_token: receiverConfig.telegramBotToken || null,
+          telegram_chat_id: receiverConfig.telegramChatId || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        return { ok: false, message: json.detail || "Real-time push failed." };
+      }
+      const okTargets = (json.deliveries || [])
+        .filter((d: any) => d.ok)
+        .map((d: any) => d.target);
+      return okTargets.length > 0
+        ? { ok: true, message: `Alert pushed live to: ${okTargets.join(", ")}` }
+        : { ok: false, message: `Push failed: ${JSON.stringify(json.deliveries)}` };
+    } catch {
+      return {
+        ok: receiverConfig.browserPushEnabled,
+        message: "FastAPI backend not reachable locally; browser notification fired only.",
+      };
+    }
+  };
+
+  const [liveData, setLiveData] = useState<LiveSindhData | null>(null);
+  const [liveLoading, setLiveLoading] = useState<boolean>(true);
+  const [liveError, setLiveError] = useState<string | null>(null);
+
+  const loadLive = async (refresh = false) => {
+    setLiveLoading(true);
+    setLiveError(null);
+    try {
+      const data = await fetchLiveSindhData(refresh);
+      setLiveData(data);
+    } catch (err) {
+      setLiveError(err instanceof Error ? err.message : "Failed to fetch live telemetry.");
+    } finally {
+      setLiveLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadLive(false);
+  }, []);
 
   const [decisions, setDecisions] = useState<any[]>([...EVALUATION_SNAPSHOT.governance.tabletop_decisions]);
   const [auditEntries, setAuditEntries] = useState<any[]>([...EVALUATION_SNAPSHOT.governance.audit_log_entries]);
@@ -30,8 +176,8 @@ export default function App() {
 
   const chainVerified = !tamperSimulated;
   const chainMessage = tamperSimulated
-    ? "Payload tamper detected at seq=1 (entry_hash mismatch breaks cryptographic chain — Incident SEV-1 triggered)."
-    : `Verified ${auditEntries.length} tamper-evident SHA-256 hash-chained & HMAC-signed audit entries.`;
+    ? "Tampering detected at Entry #1! The digital fingerprint does not match, so the system blocked trust in this record."
+    : `All ${auditEntries.length} records verified with SHA-256 digital locks.`;
 
   const hitlKpis = useMemo(() => {
     const total = decisions.length;
@@ -62,15 +208,60 @@ export default function App() {
     if (role !== "PDMA_DUTY_OFFICER") {
       return {
         ok: false,
-        message: `RBAC Policy Block (Risk R7): Active role '${role}' cannot sign off emergency alerts. Switch role to PDMA_DUTY_OFFICER.`,
+        message: `Access Blocked: Role '${role}' is view-only. Switch Role at top-right to 'PDMA Officer (Can Approve)' to sign alerts.`,
       };
     }
     const cleanJust = payload.justification.trim();
     if (cleanJust.length < 20) {
       return {
         ok: false,
-        message: `Automation-Bias Safeguard (Risk R3): Justification must be at least 20 characters (currently ${cleanJust.length}).`,
+        message: `Please write a short reason (at least 20 characters; currently ${cleanJust.length}). This prevents accidental clicking.`,
       };
+    }
+
+    try {
+      const apiRes = await fetch("/api/hitl/decision", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          uc_id: payload.uc_id,
+          ai_recommended_packs: payload.ai_recommended_packs,
+          human_action: payload.human_action,
+          final_level: payload.final_level,
+          final_packs: payload.final_packs,
+          justification: cleanJust,
+          officer_id: payload.officer_id,
+          officer_role: role,
+          notify_ntfy_topic: receiverConfig.autoPushOnApprove ? receiverConfig.ntfyTopic || null : null,
+          notify_webhook_url: receiverConfig.autoPushOnApprove ? receiverConfig.webhookUrl || null : null,
+          notify_telegram_bot_token: receiverConfig.autoPushOnApprove ? receiverConfig.telegramBotToken || null : null,
+          notify_telegram_chat_id: receiverConfig.autoPushOnApprove ? receiverConfig.telegramChatId || null : null,
+        }),
+      });
+      if (apiRes.ok) {
+        const body = await apiRes.json();
+        setDecisions((prev) => [body.decision, ...prev]);
+        setAlerts((prev) => [body.alert_packet, ...prev]);
+        fireBrowserNotification(
+          `[PDMA-SINDH] ${body.decision.final_level}: ${body.decision.uc_name}`,
+          body.alert_packet.sms_english
+        );
+        const auditRes = await fetch("/api/audit/verify");
+        if (auditRes.ok) {
+          const auditJson = await auditRes.json();
+          setAuditEntries(auditJson.entries);
+        }
+        const pushedTargets = (body.realtime_dispatch?.deliveries || [])
+          .filter((d: any) => d.ok)
+          .map((d: any) => d.target);
+        const pushNote = pushedTargets.length ? ` · Pushed live to ${pushedTargets.join(", ")}` : "";
+        return {
+          ok: true,
+          message: `Approved (${body.decision.decision_id}) & Urdu/Sindhi alert generated (Code: ${body.decision.verification_token})${pushNote}.`,
+        };
+      }
+    } catch {
+      // Static fallback below
     }
 
     const seq = auditEntries.length + 1;
@@ -116,7 +307,6 @@ export default function App() {
     setAuditEntries((prev) => [...prev, newEntry]);
     setDecisions((prev) => [newDecision, ...prev]);
 
-    // Also add verified multilingual alert packet
     setAlerts((prev) => [
       {
         uc_id: payload.uc_id,
@@ -133,9 +323,9 @@ export default function App() {
         voice_script_sindhi: `اسلام عليڪم. هي پي ڊي ايم اي سنڌ جو تصديق ٿيل پيغام آهي، ڪوڊ ${token}. ${payload.uc_name} جا رهواسي محفوظ اوچي جاءِ تي منتقل ٿين.`,
         focal_person_channels: [
           "Verified Urdu & Sindhi SMS Broadcast (PDMA-SINDH-VERIFIED)",
-          "Automated Interactive Voice Response (IVR) Call in Sindhi & Urdu",
-          "Lady Health Worker (LHW) Door-to-Door Women's Outreach Cascade",
-          "Mosque Loudspeaker & Union Council Focal Person Announcement",
+          "Automated Voice Call in Sindhi & Urdu",
+          "Lady Health Worker (LHW) Door-to-Door Women's Outreach",
+          "Mosque Loudspeaker & Union Council Announcement",
         ],
         female_phone_coverage_pct: 52.0,
         offline_cascade_required: true,
@@ -145,7 +335,7 @@ export default function App() {
 
     return {
       ok: true,
-      message: `Decision ${decisionId} signed by ${payload.officer_id}, chained at SHA-256 seq #${seq}, and verified Urdu/Sindhi alert generated (Token: ${token}).`,
+      message: `Approved (${decisionId}) & Urdu/Sindhi alert generated (Code: ${token}).`,
     };
   };
 
@@ -157,8 +347,31 @@ export default function App() {
     description: string;
   }) => {
     if (g.description.trim().length < 10) {
-      return { ok: false, message: "Please provide at least 10 characters describing the community grievance." };
+      return { ok: false, message: "Please write at least 10 characters describing what happened." };
     }
+    try {
+      const apiRes = await fetch("/api/grievances", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(g),
+      });
+      if (apiRes.ok) {
+        const body = await apiRes.json();
+        setGrievances((prev) => [body.ticket, ...prev]);
+        const auditRes = await fetch("/api/audit/verify");
+        if (auditRes.ok) {
+          const auditJson = await auditRes.json();
+          setAuditEntries(auditJson.entries);
+        }
+        return {
+          ok: true,
+          message: `Report ${body.ticket.ticket_id} saved to audit log.`,
+        };
+      }
+    } catch {
+      // Static fallback below
+    }
+
     const seq = auditEntries.length + 1;
     const prevHash = auditEntries[auditEntries.length - 1]?.entry_hash || "0".repeat(64);
     const ts = new Date().toISOString();
@@ -191,7 +404,7 @@ export default function App() {
     ]);
     return {
       ok: true,
-      message: `Community grievance ${ticketId} logged anonymously to SHA-256 audit ledger (seq #${seq}).`,
+      message: `Report ${ticketId} saved anonymously (Log #${seq}).`,
     };
   };
 
@@ -201,33 +414,45 @@ export default function App() {
         <div className="topbar-inner">
           <div className="brand">
             <h1>
-              Nigehbaan <span className="badge badge-green" style={{ fontSize: "0.7rem" }}>v1.0 Governed MVP</span>
+              Nigehbaan{" "}
+              <span className="badge badge-green" style={{ fontSize: "0.72rem" }}>
+                <span className="live-dot" />
+                {liveData ? `LIVE · ${liveData.window.current_date}` : "CONNECTING LIVE..."}
+              </span>
             </h1>
             <p>
-              Human-in-the-Loop AI for Flood Early Warning &amp; Equitable Relief Prioritisation · Sindh, Pakistan (Dadu Pilot)
+              Real-Time Flood Early Warning &amp; Fair Relief Portal · Sindh, Pakistan
             </p>
           </div>
+
           <div className="controls-bar">
             <select
               className="pill-select"
-              aria-label="Replay Season"
-              value={season}
-              onChange={(e) => setSeason(e.target.value as "2022" | "2025")}
-            >
-              <option value="2022">Replay: 2022 Mega-Flood</option>
-              <option value="2025">Replay: 2025 Monsoon</option>
-            </select>
-
-            <select
-              className="pill-select"
-              aria-label="RBAC Active Role"
+              aria-label="Active User Role"
               value={role}
               onChange={(e) => setRole(e.target.value as Role)}
             >
-              <option value="PDMA_DUTY_OFFICER">Role: PDMA Duty Officer</option>
-              <option value="GOVERNANCE_AUDITOR">Role: Independent Auditor (Read-Only)</option>
-              <option value="COMMUNITY_VIEWER">Role: Community Viewer (Read-Only)</option>
+              <option value="PDMA_DUTY_OFFICER">Role: PDMA Officer (Can Approve)</option>
+              <option value="GOVERNANCE_AUDITOR">Role: Auditor (View Only)</option>
+              <option value="COMMUNITY_VIEWER">Role: Community (View Only)</option>
             </select>
+
+            <button
+              type="button"
+              className="pill-select"
+              onClick={() => void loadLive(true)}
+              disabled={liveLoading}
+            >
+              {liveLoading ? "Updating..." : "↻ Refresh Live"}
+            </button>
+
+            <button
+              type="button"
+              className="pill-select"
+              onClick={() => setShowGuide((v) => !v)}
+            >
+              {showGuide ? "Hide Guide" : "? Quick Guide"}
+            </button>
           </div>
         </div>
       </header>
@@ -235,67 +460,116 @@ export default function App() {
       <div className="disclaimer-banner">
         <div className="disclaimer-inner">
           <span>
-            <strong>Decision-Support Research Prototype:</strong> AI recommends; a named PDMA official decides. Public warning authority remains exclusively with PMD, NDMA &amp; PDMA Sindh.
+            <strong>Decision Support Only:</strong> Nigehbaan helps officers decide faster and fairer; official public flood warnings remain with PMD, NDMA &amp; PDMA Sindh.
           </span>
-          <span>NIST AI RMF 1.0 · ISO/IEC 42001:2023 · National AI Policy 2025</span>
+          <span>Live Data: Open-Meteo Weather &amp; Copernicus GloFAS</span>
         </div>
       </div>
 
       <nav className="nav-tabs">
         <div className="nav-tabs-inner">
-          <button className={`tab-btn ${activeTab === "overview" ? "active" : ""}`} onClick={() => setActiveTab("overview")}>
-            1. Overview &amp; Risk Posture
-          </button>
-          <button className={`tab-btn ${activeTab === "forecast" ? "active" : ""}`} onClick={() => setActiveTab("forecast")}>
-            2. LSTM Forecast &amp; SAR Map
+          <button className={`tab-btn ${activeTab === "live" ? "active" : ""}`} onClick={() => setActiveTab("live")}>
+            1. Live Flood Monitor
           </button>
           <button className={`tab-btn ${activeTab === "relief" ? "active" : ""}`} onClick={() => setActiveTab("relief")}>
-            3. Equitable Relief &amp; HITL Sign-Off
+            2. Fair Relief &amp; Officer Approval
           </button>
           <button className={`tab-btn ${activeTab === "alerts" ? "active" : ""}`} onClick={() => setActiveTab("alerts")}>
-            4. Urdu/Sindhi Alerts &amp; Grievances
+            3. Urdu/Sindhi Alerts &amp; Help
           </button>
-          <button className={`tab-btn ${activeTab === "audit" ? "active" : ""}`} onClick={() => setActiveTab("audit")}>
-            5. Fairness Audit, Hash Ledger &amp; Red-Team
+          <button className={`tab-btn ${activeTab === "safety" ? "active" : ""}`} onClick={() => setActiveTab("safety")}>
+            4. Safety &amp; Activity Log
+          </button>
+          <button className={`tab-btn ${activeTab === "benchmarks" ? "active" : ""}`} onClick={() => setActiveTab("benchmarks")}>
+            5. Past Flood Proof (2022 &amp; 2025)
           </button>
         </div>
       </nav>
 
       <main className="container">
-        {activeTab === "overview" && <OverviewPanel season={season} data={EVALUATION_SNAPSHOT} hitlKpis={hitlKpis} />}
-        {activeTab === "forecast" && <ForecastSarPanel season={season} data={EVALUATION_SNAPSHOT} />}
+        {showGuide && (
+          <div className="guide-card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+              <strong style={{ color: "#0e2a3b", fontSize: "0.92rem" }}>
+                Quick Guide — How to Use Nigehbaan
+              </strong>
+              <button type="button" className="btn btn-sm" onClick={() => setShowGuide(false)}>
+                Hide ✕
+              </button>
+            </div>
+            <div className="guide-steps">
+              <div className="guide-step">
+                <strong>1. Check Live Weather &amp; Rivers</strong>
+                Click any district card or town row in Tab 1 to see today&apos;s real river flow, rain, and 5-day forecast.
+              </div>
+              <div className="guide-step">
+                <strong>2. Test Fair Aid &amp; Approve Alerts</strong>
+                In Tab 2, move the sliders to see how priorities work, then approve relief kits with a short written reason.
+              </div>
+              <div className="guide-step">
+                <strong>3. Listen to Alerts &amp; Test Safety</strong>
+                Tab 3 lets you listen to and copy Urdu/Sindhi alerts; Tab 4 lets you test fake-sensor &amp; tamper protection live.
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === "live" && (
+          <LiveMonitorPanel
+            liveData={liveData}
+            loading={liveLoading}
+            error={liveError}
+            onRefresh={() => void loadLive(true)}
+            onJumpToSignOff={(ucId) => {
+              setSignOffUcId(ucId);
+              setActiveTab("relief");
+            }}
+          />
+        )}
+
         {activeTab === "relief" && (
           <ReliefHitlPanel
-            season={season}
-            data={EVALUATION_SNAPSHOT}
+            liveData={liveData}
+            fallbackSnapshot={EVALUATION_SNAPSHOT}
             activeRole={role}
             decisions={decisions}
+            initialUcId={signOffUcId}
+            onJumpToAlerts={() => setActiveTab("alerts")}
             onSubmitDecision={handleSubmitDecision}
           />
         )}
+
         {activeTab === "alerts" && (
           <AlertsGrievancePanel
             alerts={alerts}
             grievances={grievances}
+            receiverConfig={receiverConfig}
+            onUpdateReceiverConfig={updateReceiverConfig}
+            onSendTestAlert={handleSendTestAlert}
+            onDispatchAlertPacket={handleDispatchAlertPacket}
             onSubmitGrievance={handleSubmitGrievance}
           />
         )}
-        {activeTab === "audit" && (
-          <GovernanceAuditPanel
-            season={season}
-            data={EVALUATION_SNAPSHOT}
+
+        {activeTab === "safety" && (
+          <TrustSafetyPanel
             auditEntries={auditEntries}
             tamperSimulated={tamperSimulated}
             chainVerified={chainVerified}
             chainMessage={chainMessage}
+            redTeamResults={EVALUATION_SNAPSHOT.governance.red_team_suite.results}
             onSimulateTamper={() => setTamperSimulated(true)}
             onRestoreChain={() => setTamperSimulated(false)}
           />
         )}
+
+        {activeTab === "benchmarks" && (
+          <BenchmarksPanel data={EVALUATION_SNAPSHOT} hitlKpis={hitlKpis} />
+        )}
       </main>
 
       <footer className="footer">
-        Nigehbaan · Department of AI &amp; Data Science, FAST-NUCES Karachi · Sahifa Hashmi (25K-7610) &amp; Khadeejah Ashraf (25K-7606) · Open-Source MIT Licence
+        Nigehbaan · Department of AI &amp; Data Science, FAST-NUCES Karachi · Sahifa Hashmi (25K-7610) &amp; Khadeejah Ashraf (25K-7606)
       </footer>
     </div>
   );
