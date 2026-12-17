@@ -1,8 +1,12 @@
 # Nigehbaan: A Governed, Human-in-the-Loop AI System for Flood Early Warning and Equitable Relief Prioritisation in Pakistan
 
-[![CI — AI Governance & Fairness Gates](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
-[![Deploy HITL Portal](../../actions/workflows/deploy-pages.yml/badge.svg)](../../actions/workflows/deploy-pages.yml)
+[![CI — AI Governance & Fairness Gates](https://github.com/KHADEEJAH123/nigehbaan/actions/workflows/ci.yml/badge.svg)](https://github.com/KHADEEJAH123/nigehbaan/actions/workflows/ci.yml)
+[![Deploy HITL Portal](https://github.com/KHADEEJAH123/nigehbaan/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/KHADEEJAH123/nigehbaan/actions/workflows/deploy-pages.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
+- **Live Interactive HITL Web Portal (CD via GitHub Pages):** https://khadeejah123.github.io/nigehbaan/
+- **IEEE Conference Project Report (6 Pages):** [report/nigehbaan_ieee_report.pdf](report/nigehbaan_ieee_report.pdf)
+- **AI Governance Toolkit (9 Documents):** [governance_toolkit/](governance_toolkit/)
 
 > **Decision-Support Research Prototype:** *Nigehbaan* (Urdu for "guardian") pairs AI flood forecasting, Sentinel-1 SAR flood mapping, and fairness-constrained relief prioritisation with an explicit, enforceable AI governance layer aligned with **NIST AI RMF 1.0**, **ISO/IEC 42001:2023**, and **Pakistan's National AI Policy (July 2025)**. Legal authority to issue public flood warnings remains strictly with PMD, NDMA, and PDMA Sindh.
 
