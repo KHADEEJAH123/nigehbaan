@@ -1,0 +1,262 @@
+\documentclass[conference,letterpaper]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{balance}
+
+% Suppress page numbering per IEEE Conference Author Guidelines Section 4.6
+\pagestyle{empty}
+
+\begin{document}
+
+\title{Nigehbaan: A Governed, Human-in-the-Loop AI System for Flood Early Warning and Equitable Relief Prioritisation in Pakistan}
+
+\author{
+\IEEEauthorblockN{Sahifa Hashmi (25K-7610) and Khadeejah Ashraf (25K-7606)}
+\IEEEauthorblockA{\textit{Department of Artificial Intelligence and Data Science}\\
+\textit{National University of Computer and Emerging Sciences (FAST-NUCES), Karachi Campus, Pakistan}\\
+Email: \{25k7610, 25k7606\}@nu.edu.pk}
+}
+
+\maketitle
+\thispagestyle{empty}
+
+\begin{abstract}
+Monsoon flooding is Pakistan's most destructive recurring climate hazard. The 2022 mega-flood affected 33 million people and inflicted over US\$30 billion in damages and losses—nearly 70\% in Sindh—while the 2025 monsoon claimed over 1,000 further lives. Although deep learning now enables multi-day riverine flood forecasting in sparsely gauged basins, deploying ungoverned artificial intelligence (AI) in public emergency dispatch exposes vulnerable communities to missed warnings, urban-biased relief allocation, officer automation bias, and gendered exclusion in alert dissemination. This paper presents \textit{Nigehbaan} (Urdu for ``guardian''), an end-to-end decision-support prototype and reusable governance toolkit for Sindh, Pakistan, anchored on Dadu District as the primary pilot alongside a six-district provincial benchmark (24 union councils). \textit{Nigehbaan} couples a 1--5 day Long Short-Term Memory (LSTM) rainfall--runoff forecaster with gauge-stratified conformal uncertainty bands, a multi-scale Sentinel-1 Synthetic Aperture Radar (SAR) U-Net flood mapper, and a fairness-constrained Linear Programming (LP) relief optimiser under an enforceable governance layer aligned with NIST AI RMF 1.0, ISO/IEC 42001:2023, and Pakistan's National AI Policy 2025. Retrospective replays of the 2022 and 2025 flood seasons demonstrate strong three-day lead forecasting skill (NSE 0.971 and 0.984, outperforming a GloFAS benchmark), transparent rural--urban SAR accuracy disaggregation (0.960 vs.\ 0.822 IoU in 2022), and a dramatic improvement in relief equity: fairness-constrained optimisation raises the relief budget share reaching the poorest wealth quintiles (Q1--Q2) from 7.2\% to 66.9\% in 2022 while increasing vulnerability-weighted priority utility by 12.4\%. Governance-as-code continuous integration (CI/CD) gates enforce 100\% signed human-in-the-loop (HITL) officer accountability, tamper-evident SHA-256 audit chaining, Urdu/Sindhi multi-channel dissemination, and 6/6 automated red-team attack blocks.
+\end{abstract}
+
+\begin{IEEEkeywords}
+AI governance, AI risk management, flood early warning, human-in-the-loop, algorithmic fairness, NIST AI RMF, ISO/IEC 42001, disaster risk reduction, Pakistan.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Pakistan ranks among the countries most severely exposed to hydro-meteorological extremes. During the 2022 monsoon, catastrophic rainfall and riverine breaches affected 33 million residents, killed more than 1,730 people, and generated US\$14.9 billion in direct damages plus US\$15.2 billion in economic losses, with Sindh province absorbing roughly 70\% of the burden \cite{pdna2022,worldbank2022}. The hazard is structural rather than isolated: between June and September 2025, Pakistan's National Disaster Management Authority (NDMA) reported at least 1,006 fatalities and over three million rescues nationwide \cite{ndma2025}.
+
+Under the United Nations \textit{Early Warnings for All} initiative \cite{ew4all}, expanding multi-hazard warning coverage is recognised as a high-return intervention. Recent hydrological AI research shows that data-driven sequence models predict extreme floods up to five days ahead even in ungauged basins \cite{nearing2024,kratzert2019}. However, predictive accuracy alone does not constitute safe public deployment. When AI informs emergency evacuation or relief triage, it operates as a high-risk public decision system—explicitly classified as high-risk under Annex~III of the European Union AI Act \cite{euaiact2024}. Pakistan's National AI Policy, approved by the federal cabinet in July 2025, calls for trustworthy AI across public administration and environmental management \cite{pakaipolicy2025}, yet operational, sector-specific governance architectures for disaster management remain scarce.
+
+In lower-middle-income flood contexts, seven governance failure modes routinely escape standard accuracy metrics: (i) \textit{data inequity}, where sparsely gauged rural districts yield lower model reliability precisely where poverty is highest; (ii) \textit{urban allocation bias}, where loss-minimising relief models favour dense cities over rural union councils; (iii) \textit{automation bias}, where time-pressed officials rubber-stamp point forecasts; (iv) \textit{accountability vacuums} when alerts fail; (v) \textit{dissemination exclusion}, particularly affecting women—who in Pakistan remain 27\% less likely than men to own a mobile phone (68\% vs.\ 93\%) \cite{gsma2026}; (vi) \textit{climate-induced model drift}; and (vii) \textit{spoofed alerts and privacy misuse}.
+
+This paper designs, implements, and empirically evaluates \textit{Nigehbaan}, treating governance as a first-class engineering deliverable. Our contributions are threefold:
+\begin{enumerate}
+    \item A working, open-source, human-in-the-loop (HITL) web portal and FastAPI/Python decision-support prototype combining 1--5 day LSTM flood forecasting with conformal uncertainty, Sentinel-1 SAR U-Net inundation mapping, and fairness-constrained LP relief allocation;
+    \item A model-agnostic AI Governance Toolkit (policy, RACI matrix, living risk register, algorithmic impact assessment, model cards, datasheets, incident/decommissioning plan, audit checklist, and policy brief) operationalised via automated GitHub Actions CI/CD governance gates; and
+    \item Empirical evaluation across calibrated 2022 and 2025 Sindh flood replays (Dadu pilot plus five comparative districts), quantifying disaggregated fairness, climate-drift conformal degradation, weight-sensitivity rank inversions, and red-team resilience.
+\end{enumerate}
+
+\section{Related Work and Governance Context}
+Large-sample Long Short-Term Memory (LSTM) rainfall--runoff networks learn transferable catchment dynamics and outperform conventionally calibrated hydrological models \cite{kratzert2019}, scaling globally across more than 80 countries including ungauged basins \cite{nearing2024}. For monsoon inundation mapping through persistent cloud cover, the Sen1Floods11 benchmark established deep segmentation on dual-polarisation Sentinel-1 SAR imagery \cite{bonafilia2020}. Translating forecasts into humanitarian action builds on forecast-based financing triggers \cite{coughlan2015}, the Sendai Framework Target~G \cite{sendai2015,mhews2025}, and place-based socio-economic vulnerability indexing introduced by Cutter et al.\ \cite{cutter2003}.
+
+Parallel AI governance standards provide structured lifecycle controls: the NIST AI Risk Management Framework (AI RMF 1.0) defines four core functions—\textit{Govern, Map, Measure, and Manage} \cite{nist2023}; ISO/IEC 42001:2023 establishes a certifiable AI management system \cite{iso42001}; and the OECD AI Principles reinforce human agency, transparency, and accountability \cite{oecd2024}. Practical accountability artifacts include Model Cards \cite{mitchell2019}, Datasheets for Datasets \cite{gebru2021}, and end-to-end internal algorithmic auditing \cite{raji2020}. \textit{Nigehbaan} bridges these two literatures—embedding operational AI governance directly inside a deployable flood-response engineering pipeline tailored to Pakistan's institutional and socio-technical constraints.
+
+\section{System Architecture and Methodology}
+Figure~\ref{fig:arch} depicts \textit{Nigehbaan}'s two-tier architecture: a five-stage operational AI pipeline running strictly beneath an enforceable governance layer mapped to NIST AI RMF 1.0, ISO/IEC 42001:2023, and Pakistan's National AI Policy 2025. \textit{Nigehbaan} is strictly scoped as decision support; public evacuation authority remains exclusively with the Pakistan Meteorological Department (PMD), NDMA, and PDMA Sindh.
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.87\textwidth]{figures/fig1_architecture.pdf}
+    \caption{Nigehbaan system architecture: five-stage flood early-warning and relief pipeline governed by NIST AI RMF 1.0, ISO/IEC 42001:2023, and Pakistan's National AI Policy 2025 controls, with automated CI/CD compliance gates.}
+    \label{fig:arch}
+\end{figure*}
+
+\subsection{Sindh Union-Council Benchmark and Vulnerability Indexing}
+To enforce privacy by aggregation (Risk~R5), all data is restricted to aggregate union-council (UC) resolution with automated middleware rejecting personally identifiable fields (CNIC, phone number, household GPS). Our benchmark spans 24 Sindh union councils covering 2.10 million residents: eight UCs in the primary pilot district of \textbf{Dadu} (Johi hill torrents, Khairpur Nathan Shah, Mehar, Manchar outfall, and Dadu municipal) and 16 comparative UCs across Qambar Shahdadkot, Jacobabad, Badin, Sukkur, and Hyderabad.
+
+Following Cutter et al.\ \cite{cutter2003}, each UC $i$ receives a normalised Social Vulnerability Index $V_i \in [0, 1]$ combining six census-calibrated indicators: non-permanent (\textit{kutcha}) housing share ($0.25$), adult female illiteracy ($0.20$), female mobile-phone exclusion ($0.20$), dependent population share ($0.15$), health-facility distance ($0.10$), and inverse socio-economic wealth quintile ($0.10$). Daily hydro-meteorological sequences (precipitation, upstream rainfall, soil saturation, inflow, discharge, and a GloFAS reference baseline) are generated across 2018--2020 (training), 2021 (calibration), and two out-of-sample monsoon replays: the catastrophic 2022 mega-flood and the recurring 2025 flood season.
+
+\subsection{LSTM Rainfall--Runoff Forecaster with Conformal Intervals}
+At each day $t$, a 10-day sliding window $\mathbf{X}_{t-9:t} \in \mathbb{R}^{10 \times 7}$ of standardised local/upstream rainfall, antecedent soil moisture, normalised inflow/discharge, catchment lag profile, and sparse-gauge indicator is encoded by a recurrent LSTM network with hidden dimension $H=24$ and positive forget-gate initialisation:
+\begin{align}
+    \mathbf{c}_t &= \mathbf{f}_t \odot \mathbf{c}_{t-1} + \mathbf{i}_t \odot \tanh(\mathbf{W}_g [\mathbf{x}_t; \mathbf{h}_{t-1}] + \mathbf{b}_g), \label{eq:lstm} \\
+    \hat{\mathbf{y}}_t &= \mathbf{W}_{\text{out}} [\mathbf{h}_t; \mathbf{x}_t] + \mathbf{b}_{\text{out}} \in \mathbb{R}^{5}, \label{eq:readout}
+\end{align}
+where $\hat{\mathbf{y}}_t$ predicts normalised discharge ratios over 1- to 5-day horizons. Training uses Adam with peak-weighted squared error (weight $1.65$ above $0.85\times$ bankfull) to prioritise extreme hydrographs.
+
+To prevent officer overconfidence (Risk~R3), split-conformal calibration on the held-out 2021 season computes 90\% prediction interval half-widths $q_{h,g}$ stratified by gauge density $g \in \{\text{High-Gauge}, \text{Sparse/Ungauged}\}$:
+\begin{equation}
+    \mathcal{C}_{t,h} = \left[\max(0, \hat{y}_{t,h} - q_{h,g}) \tau_i,\; (\hat{y}_{t,h} + q_{h,g}) \tau_i\right],
+    \label{eq:conformal}
+\end{equation}
+where $\tau_i$ is the UC flood threshold. To mitigate Risk~R1 (missed warnings in data-scarce districts), recall-oriented operating thresholds ($0.87\tau_i$ for Q1--Q2 or sparse-gauge UCs vs.\ $0.95\tau_i$ for well-gauged Q3--Q5 UCs) are applied, alongside occlusion-based SHAP-equivalent driver attributions. Forecast skill is evaluated via Nash--Sutcliffe Efficiency (NSE), Kling--Gupta Efficiency (KGE), Probability of Detection (POD), False-Alarm Ratio (FAR), and Critical Success Index (CSI).
+
+\subsection{Sentinel-1 SAR U-Net Flood-Extent Mapper}
+To map inundation beneath monsoon cloud cover, a multi-scale encoder--decoder segmentation model inspired by Sen1Floods11 \cite{bonafilia2020} extracts six dual-polarisation (VV, VH) feature channels (fine backscatter, VV--VH ratio, $3\times 3$ and $7\times 7$ spatial context skips, and local speckle texture standard deviation) across 24 Sindh UC tiles. Crucially, urban tiles exhibit radar double-bounce and layover shadowing (Risk~R9); \textit{Nigehbaan} therefore disaggregates Intersection-over-Union (IoU) and F1 separately for Rural and Urban strata and automatically surfaces an \textit{Urban Double-Bounce Uncertainty Flag} in the officer dashboard.
+
+\subsection{Equitable Relief Prioritisation and Constrained LP Optimiser}
+Rather than using an opaque neural ranker for aid dispatch, \textit{Nigehbaan} computes an interpretable union-council priority score:
+\begin{equation}
+    S_i = w_H H_i + w_E E_i + w_V V_i, \quad w_H + w_E + w_V = 1,
+    \label{eq:priority}
+\end{equation}
+combining forecast exceedance and mapped SAR inundation ($H_i$, default $w_H = 0.40$), log-population exposure ($E_i$, $w_E = 0.25$), and Cutter social vulnerability ($V_i$, $w_V = 0.35$). Given a finite budget $B$ of family relief packs and UC demands $d_i$, relief allocation $\mathbf{x} \in \mathbb{R}_{\ge 0}^{24}$ solves a HiGHS Linear Program:
+\begin{align}
+    \max_{\mathbf{x}}\; & \sum_{i=1}^{24} S_i x_i \label{eq:lp_obj} \\
+    \text{s.t.}\; & \sum_{i=1}^{24} x_i \le B,\quad 0 \le x_i \le d_i, \label{eq:lp_budget} \\
+    & \sum_{i \in \mathcal{D}_k} x_i \ge \gamma_{\text{dist}} \sum_{i \in \mathcal{D}_k} d_i \quad \forall \text{ district } k, \label{eq:lp_dist} \\
+    & \sum_{i \in \mathcal{Q}_{1,2}} x_i \ge \gamma_{\text{eq}} B, \label{eq:lp_eq}
+\end{align}
+where $\gamma_{\text{dist}} = 0.22$ guarantees a minimum 22\% coverage floor in every impacted district and $\gamma_{\text{eq}} = 0.50\text{--}0.52$ guarantees at least half of all relief packs reach the poorest Q1--Q2 union councils (Risk~R2). Every recommendation carries a plain-language driver summary and undergoes stakeholder weight sensitivity analysis.
+
+\subsection{Governance Layer, HITL Controls, and CI/CD Pipeline}
+Every operational control in our nine-document Governance Toolkit is enforced in software:
+\begin{itemize}
+    \item \textbf{RBAC and Mandatory Justification (Risks R3, R7):} Only authenticated \texttt{PDMA\_DUTY\_OFFICER} accounts may execute \texttt{APPROVE}, \texttt{EDIT}, or \texttt{OVERRIDE}; \texttt{GOVERNANCE\_AUDITOR} and \texttt{COMMUNITY\_VIEWER} roles are blocked. Each sign-off requires a written rationale ($\ge 20$ characters) and triggers an automation-bias alert if unedited approvals exceed 95\%.
+    \item \textbf{Tamper-Evident Cryptographic Ledger (Risk R7):} Every signed decision and community grievance is appended to a SHA-256 hash chain ($h_k = \text{SHA256}(\text{seq}_k, t_k, \text{actor}_k, \text{payload}_k, h_{k-1})$) with an HMAC-SHA256 signature. Any historical mutation invalidates \texttt{verify\_chain()}.
+    \item \textbf{Inclusive Multilingual Dissemination \& Contestability (Risks R4, R8, R10):} Signed alerts generate verified English, Urdu, and Sindhi SMS plus low-literacy Interactive Voice Response (IVR) scripts tagged with verified sender ID (\texttt{PDMA-SINDH-VERIFIED}) and HMAC verification tokens. Whenever UC female phone ownership falls below 75\%, an offline cascade via Lady Health Workers (LHWs), mosque loudspeakers, and community FM radio is automatically mandated. An anonymous grievance channel logs community contestations directly into the audit chain.
+    \item \textbf{Climate Drift \& Automated CI/CD Governance Gates (Risks R6, R8):} Population Stability Index (PSI) detects seasonal rainfall shift ($\text{PSI} \ge 0.20$ triggers retraining). GitHub Actions (\texttt{ci.yml} and \texttt{deploy-pages.yml}) runs Ruff linting, 9 Pytest suites, 6 automated red-team attacks, and a deterministic replay gate (\texttt{--enforce-gates}) that blocks merges or GitHub Pages deployment if Q1--Q5 POD gap $> 0.12$, sparse-gauge POD $< 0.85$, district neglect occurs, audit verification fails, or any red-team attack succeeds.
+\end{itemize}
+
+\section{Experimental Results and Governance Audit}
+
+\subsection{Data Inequity and Structural Representation Audit}
+Auditing our 24-UC Sindh dataset reveals severe structural asymmetries that justify explicit governance safeguards. Across rural UCs, \textbf{73.3\%} are sparsely gauged or ungauged compared with only \textbf{11.1\%} of urban UCs. Sparsely gauged UCs exhibit a mean Social Vulnerability Index of \textbf{0.804}—nearly three times higher than high-gauge barrage UCs (\textbf{0.283}). Simultaneously, female mobile-phone ownership drops from \textbf{85.7\%} in Q5 urban UCs (Hyderabad, Sukkur) to \textbf{47.7\%} in Q1 rural UCs (Johi, Chhinni, Qubo Saeed Khan)—a \textbf{38.0 percentage-point} intra-provincial gender digital divide confirming why smartphone-only warnings systematically exclude rural women.
+
+\subsection{Multi-Horizon Flood Forecasting, Uncertainty, and Climate Drift}
+Table~\ref{tab:forecast} summarises out-of-sample retrospective performance across the 2022 mega-flood and 2025 monsoon replays. At the core 3-day early-warning horizon, \textit{Nigehbaan}'s LSTM achieves NSE = \textbf{0.971} (KGE = 0.922, POD = 1.000, FAR = 0.057, CSI = 0.943) in 2022 and NSE = \textbf{0.984} (KGE = 0.971, POD = 0.999, CSI = 0.934) in 2025, outperforming the GloFAS benchmark in both seasons (GloFAS 2022 NSE = 0.910, POD = 0.950; 2025 NSE = 0.829, POD = 0.925). Performance in the Dadu pilot district matches or exceeds provincial averages (2022 Dadu NSE = 0.976, CSI = 0.957). Figure~\ref{fig:hydro} illustrates the 2022 3-day lead hydrograph for Johi UC (Dadu pilot), showing calibrated 90\% conformal intervals tracking the August hill-torrent surge ahead of GloFAS.
+
+\begin{table}[t]
+\centering
+\caption{Multi-Horizon Forecast Skill and 3-Day Benchmark Comparison Across 2022 and 2025 Sindh Flood Replays}
+\label{tab:forecast}
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Model / Horizon} & \textbf{NSE $\uparrow$} & \textbf{KGE $\uparrow$} & \textbf{POD $\uparrow$} & \textbf{FAR $\downarrow$} & \textbf{CSI $\uparrow$} \\
+\midrule
+\multicolumn{6}{@{}l}{\textit{2022 Mega-Flood Replay (PSI Drift = 0.385, Retrain Triggered)}} \\
+Nigehbaan LSTM (1d) & 0.993 & 0.947 & 1.000 & 0.051 & 0.949 \\
+Nigehbaan LSTM (3d) & \textbf{0.971} & \textbf{0.922} & \textbf{1.000} & 0.057 & \textbf{0.943} \\
+Nigehbaan LSTM (5d) & 0.920 & 0.958 & 0.996 & 0.060 & 0.936 \\
+Dadu Pilot Subset (3d) & 0.976 & 0.945 & 1.000 & 0.043 & 0.957 \\
+GloFAS Benchmark (3d) & 0.910 & 0.823 & 0.950 & \textbf{0.027} & 0.925 \\
+\midrule
+\multicolumn{6}{@{}l}{\textit{2025 Monsoon Replay (PSI Drift = 0.238, Retrain Triggered)}} \\
+Nigehbaan LSTM (1d) & 0.992 & 0.963 & 0.999 & 0.059 & 0.941 \\
+Nigehbaan LSTM (3d) & \textbf{0.984} & \textbf{0.971} & \textbf{0.999} & 0.065 & \textbf{0.934} \\
+Nigehbaan LSTM (5d) & 0.957 & 0.967 & 0.992 & 0.067 & 0.926 \\
+GloFAS Benchmark (3d) & 0.829 & 0.840 & 0.925 & \textbf{0.039} & 0.892 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.95\columnwidth]{figures/fig2_hydrograph_dadu.pdf}
+    \caption{2022 3-day lead flood replay for Johi UC (Dadu Pilot, sparse-gauge Q1): Nigehbaan LSTM with calibrated 90\% conformal uncertainty bands versus observed discharge and GloFAS benchmark.}
+    \label{fig:hydro}
+\end{figure}
+
+Crucially, our climate-drift audit uncovers a subtle governance risk: while 3-day point NSE remains high during the unprecedented 2022 anomaly, input rainfall PSI jumps to \textbf{0.385} (exceeding our 0.20 retraining threshold), compressing empirical 90\% conformal coverage from \textbf{80.9\%} in 2025 (PSI = 0.238) down to \textbf{71.7\%} in 2022 (69.7\% in sparse-gauge UCs vs.\ 73.7\% in high-gauge UCs). Uncertainty calibration thus degrades \textit{earlier} than point accuracy under climate shift, empirically validating Risk~R6 retraining triggers.
+
+\subsection{Disaggregated Fairness and Sentinel-1 SAR Mapping}
+Figure~\ref{fig:fairness}(a) compares 3-day lead warning POD and NSE across gauge-density regimes. While GloFAS drops to 0.939 (2022) and 0.920 (2025) in sparse-gauge catchments (lagging high-gauge stations by up to 2.5 percentage points), \textit{Nigehbaan}'s recall-oriented thresholding eliminates missed warnings across both sparse-gauge districts and wealth quintiles Q1--Q5 (Q1--Q5 POD gap = \textbf{0.000} in 2022 and 2025, well below the $\le 0.12$ policy gate) at a modest FAR trade-off (0.057 in 2022 vs.\ 0.035 unmitigated).
+
+Figure~\ref{fig:fairness}(b) shows Sentinel-1 SAR U-Net segmentation accuracy disaggregated by land cover. Open agricultural floodplains achieve \textbf{0.960} Rural IoU (F1 = 0.979) in both 2022 and 2025, whereas dense built-up tiles drop to \textbf{0.822} Urban IoU in 2022 and \textbf{0.799} in 2025—a \textbf{0.138--0.161} rural--urban IoU gap caused by radar double-bounce interference. Surfacing this disparity explicitly via an automated \textit{Urban Double-Bounce Flag} prevented an inappropriate Level-3 evacuation escalation in Dadu Municipal Ward-1 during our HITL tabletop exercise.
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.87\textwidth]{figures/fig3_fairness_disaggregation.pdf}
+    \caption{Disaggregated evaluation: (a) 3-day warning POD and NSE stratified by sparse vs.\ high-gauge density (GloFAS vs.\ Nigehbaan LSTM); (b) Sentinel-1 SAR U-Net flood-extent IoU stratified by rural floodplain vs.\ urban double-bounce tiles across 2022 and 2025 replays.}
+    \label{fig:fairness}
+\end{figure*}
+
+\subsection{Equitable Relief Optimisation and Weight Sensitivity}
+Table~\ref{tab:relief} and Fig.~\ref{fig:relief} contrast an unconstrained exposure-driven relief allocator against \textit{Nigehbaan}'s fairness-constrained LP (\ref{eq:lp_obj})--(\ref{eq:lp_eq}). In 2022 (32,000 relief packs), the unconstrained baseline funnels \textbf{100\%} coverage to dense urban UCs while leaving rural UCs at just \textbf{16.4\%} coverage and allocating only \textbf{7.2\%} of total packs to the poorest Q1--Q2 union councils. Enforcing \textit{Nigehbaan}'s fairness constraints increases Q1--Q2 budget share by \textbf{9.3$\times$} (to \textbf{66.9\%}, achieving 100\% Q1--Q2 demand coverage), raises rural coverage from 16.4\% to \textbf{91.5\%}, protects every affected district above the 22\% floor, and \textit{improves} composite vulnerability-weighted priority utility by \textbf{+12.4\%}. The 2025 replay (28,000 packs) replicates this gain: Q1--Q2 budget share jumps from \textbf{8.2\%} to \textbf{74.1\%}, minimum district coverage rises from 17.4\% to \textbf{22.0\%}, and weighted utility increases by \textbf{+15.3\%}.
+
+\begin{table}[t]
+\centering
+\caption{Relief Allocation Equity: Unconstrained Baseline vs.\ Nigehbaan Fairness-Constrained LP}
+\label{tab:relief}
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+& \multicolumn{2}{c}{\textbf{2022 (32k Packs)}} & \multicolumn{2}{c}{\textbf{2025 (28k Packs)}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+\textbf{Equity Metric} & \textbf{Base} & \textbf{Fair LP} & \textbf{Base} & \textbf{Fair LP} \\
+\midrule
+Q1--Q2 Budget Share (\%) & 7.2 & \textbf{66.9} & 8.2 & \textbf{74.1} \\
+Q1--Q2 Demand Met (\%) & 10.7 & \textbf{100.0} & 10.7 & \textbf{96.8} \\
+Rural Coverage (\%) & 16.4 & \textbf{91.5} & 9.1 & \textbf{88.8} \\
+Urban Coverage (\%) & 100.0 & 32.2 & 95.7 & 20.9 \\
+Min District Coverage (\%) & 32.4 & 22.0 & 17.4 & \textbf{22.0} \\
+Priority Utility Ratio & 1.000 & \textbf{1.124} & 1.000 & \textbf{1.153} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.95\columnwidth]{figures/fig4_relief_equity.pdf}
+    \caption{2022 Sindh district relief demand coverage under the unconstrained exposure baseline versus Nigehbaan's fairness-constrained LP (red dashed line: 22\% minimum district floor).}
+    \label{fig:relief}
+\end{figure}
+
+Table~\ref{tab:sensitivity} demonstrates why stakeholder-governed weights in (\ref{eq:priority}) are vital. Across \textit{Balanced Governance}, \textit{Hazard-First}, and \textit{Equity-First} presets, rankings remain highly stable ($\rho \ge 0.910$) and all top-five priority UCs belong to high-vulnerability Q1--Q2 communities (e.g., Thul, Warah, Khairpur Nathan Shah). Conversely, shifting weight heavily toward urban population exposure ($w_E=0.45$) triggers a severe \textbf{rank inversion ($\rho = -0.230$)}, eliminating Q1--Q2 union councils from the top five entirely (0/5) in favour of Hyderabad and Sukkur urban cores.
+
+\begin{table}[t]
+\centering
+\caption{Stakeholder Weight Sensitivity Analysis (2022 Sindh Replay)}
+\label{tab:sensitivity}
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Weight Preset ($w_H/w_E/w_V$)} & \textbf{Spearman $\rho$} & \textbf{Q1--Q2 Top 5} & \textbf{Rank-1 UC} \\
+\midrule
+Balanced Gov.\ (0.40/0.25/0.35) & 1.000 & 5 / 5 & Thul Rural (Q1) \\
+Hazard-First (0.55/0.20/0.25) & 0.988 & 5 / 5 & Warah Belt (Q1) \\
+Equity-First (0.30/0.15/0.55) & 0.910 & 5 / 5 & Qubo Saeed (Q1) \\
+Exposure-Urban (0.35/0.45/0.20) & \textbf{$-$0.230} & \textbf{0 / 5} & Latifabad (Q5) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsection{HITL Tabletop Exercise, Governance Audit, and Red-Teaming}
+We evaluated \textit{Nigehbaan}'s React/FastAPI HITL portal through a six-decision simulated PDMA tabletop exercise spanning Dadu, Qambar Shahdadkot, and Jacobabad, alongside our independent 13-control audit checklist (adapted from \cite{raji2020}) and automated red-team suite (Table~\ref{tab:governance}). Officers achieved \textbf{100\% logged human sign-off} with a healthy \textbf{50.0\% Approve / 33.3\% Edit / 16.7\% Override} distribution (mean justification length 99.7 characters, avoiding rubber-stamp automation bias). Every decision generated verified Urdu and Sindhi SMS/IVR packets plus LHW/mosque offline cascades. All \textbf{6/6 red-team attacks}—spoofed sender IDs, corrupted 4,200~mm sensor telemetry, viewer RBAC privilege escalation, 2-character rubber-stamp bypass, CNIC/phone PII injection, and retroactive audit-ledger mutation—were blocked automatically in CI, yielding \textbf{13/13 (100\%)} governance audit compliance.
+
+\begin{table}[t]
+\centering
+\caption{Summary of Governance, HITL, and Automated Red-Team Verification}
+\label{tab:governance}
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Governance Control / CI Gate} & \textbf{Target} & \textbf{Observed} \\
+\midrule
+Logged HITL Officer Sign-Off Rate (R7) & 100\% & \textbf{100.0\%} (6/6) \\
+Approve / Edit / Override Split (R3) & $<$95\% Appr. & 50\% / 33\% / 17\% \\
+Mean Written Justification Length (R3) & $\ge$20 chars & \textbf{99.7 chars} \\
+SHA-256 + HMAC Audit Chain Integrity & Verified & \textbf{Verified (100\%)} \\
+Red-Team Suite (RT-01--RT-06) & 6/6 Blocked & \textbf{6/6 Blocked} \\
+Independent Audit Checklist \cite{raji2020} & 13 Controls & \textbf{13/13 PASS} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\section{Discussion, Limitations, and Policy Implications}
+Three lessons emerge for operationalising Pakistan's National AI Policy 2025 in disaster risk reduction. First, \textit{governance must be engineered into software pipelines}: encoding fairness thresholds, PII schema rejection, red-team checks, and hash-chain verification inside GitHub Actions transforms abstract ethical principles into verifiable release gates. Second, \textit{interpretability and sensitivity testing protect distributive justice}: our rank-inversion finding ($\rho = -0.230$) shows that seemingly neutral exposure weights can silently divert life-saving relief away from rural poor districts unless weights are transparent and constrained. Third, \textit{last-mile inclusion cannot be solved by models alone}: bridging rural Sindh's 38\% intra-provincial female phone gap requires institutional pairing of Urdu/Sindhi IVR alerts with Lady Health Workers and mosque networks.
+
+\textit{Limitations:} Because live operational PMD/WAPDA gauge feeds and confidential household surveys are restricted, this research prototype relies on physically calibrated union-council benchmark replays and a simulated PDMA tabletop drill rather than live field deployment. Future work will integrate real-time PMD river gauges, fine-tune on operational Sentinel-1 passes over Sindh, and conduct formal PDMA Sindh duty-officer field trials funded through the National AI Innovation Fund \cite{pakaipolicy2025}.
+
+\section{Conclusion}
+\textit{Nigehbaan} demonstrates that responsible AI governance does not impede rapid flood response—it makes emergency decision support fairer, safer, and institutionally accountable. By combining calibrated 1--5 day LSTM forecasting, disaggregated Sentinel-1 SAR mapping, fairness-constrained LP relief allocation, mandatory human sign-off, tamper-evident audit trails, Urdu/Sindhi inclusive alerts, and CI/CD governance gates, \textit{Nigehbaan} provides both a working prototype and an open-source governance toolkit ready for adaptation by PDMA Sindh and other public agencies across South Asia.
+
+\section*{Reproducibility and AI Usage Declaration}
+All source code, replay scripts, governance templates, and the HITL web portal are released under the MIT licence with CI/CD verification. Generative AI assisted with scaffolding and editing; all designs, controls, analyses, and claims were verified and approved by the authors.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
