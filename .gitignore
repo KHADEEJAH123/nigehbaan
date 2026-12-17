@@ -15,15 +15,15 @@ frontend/node_modules/
 frontend/dist/
 
 # LaTeX build intermediates (keep final compiled PDF & .tex/.bib)
-report/*.aux
-report/*.log
-report/*.bbl
-report/*.blg
-report/*.out
-report/*.toc
-report/*.fls
-report/*.fdb_latexmk
-report/*.synctex.gz
+nigehban_report/*.aux
+nigehban_report/*.log
+nigehban_report/*.bbl
+nigehban_report/*.blg
+nigehban_report/*.out
+nigehban_report/*.toc
+nigehban_report/*.fls
+nigehban_report/*.fdb_latexmk
+nigehban_report/*.synctex.gz
 
 # OS
 .DS_Store

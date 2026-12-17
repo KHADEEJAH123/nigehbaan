@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 - **Live Interactive HITL Web Portal (CD via GitHub Pages):** https://khadeejah123.github.io/nigehbaan/
-- **IEEE Conference Project Report (6 Pages):** [report/nigehbaan_ieee_report.pdf](report/nigehbaan_ieee_report.pdf)
+- **IEEE Conference Project Report (6 Pages):** [nigehban_report/nigehban_report.pdf](nigehban_report/nigehban_report.pdf)
 - **AI Governance Toolkit (9 Documents):** [governance_toolkit/](governance_toolkit/)
 
 > **Decision-Support Research Prototype:** *Nigehbaan* (Urdu for "guardian") pairs AI flood forecasting, Sentinel-1 SAR flood mapping, and fairness-constrained relief prioritisation with an explicit, enforceable AI governance layer aligned with **NIST AI RMF 1.0**, **ISO/IEC 42001:2023**, and **Pakistan's National AI Policy (July 2025)**. Legal authority to issue public flood warnings remains strictly with PMD, NDMA, and PDMA Sindh.
@@ -33,7 +33,7 @@ Nigehbaan treats AI governance as a **first-class engineering deliverable** rath
    - **Inclusive Dissemination, Real-Time Push & Grievance Channel (`alerts.py`, `dispatcher.py`)**: Verified Urdu, Sindhi & English SMS + IVR voice scripts, Lady Health Worker (LHW) & mosque announcement cascades (addressing Pakistan's 27% female mobile ownership gap, Risk R4), **real-time push delivery (`ntfy.sh`, Discord/Slack webhooks, Telegram Bot, and browser notifications)**, and anonymous community grievance tickets (Risk R10).
 4. **Interactive Live HITL Web Portal (`frontend/`)**: React + TypeScript + Vite PDMA portal featuring a **Live Sindh Flood & Rain Monitor** (Open-Meteo + GloFAS v4), interactive hover hydrograph & rain/soil charts, live priority weight simulator, interactive RBAC sign-off, real-time alert receiver setup, live SHA-256 tamper simulation, and Urdu/Sindhi alert previews with audio playback.
 5. **Reusable AI Governance Toolkit (`governance_toolkit/`)**: 9 institutional documents (Policy, RACI Matrix, Living Risk Register, AIA, Incident/Decommissioning Plan, Model Cards, Datasheets, Independent Audit Checklist, and Policy Brief for PDMA Sindh & National AI Council).
-6. **IEEE Conference Report (`report/`)**: Max 6-page IEEE formatted LaTeX manuscript & compiled PDF with reproducible figures and tables.
+6. **IEEE Conference Report (`nigehban_report/`)**: Max 6-page IEEE formatted LaTeX manuscript & compiled PDF with reproducible figures and tables.
 
 ---
 
@@ -64,7 +64,7 @@ pytest -v
 
 # Run 2022 & 2025 Sindh retrospective replay + enforce CI governance gates
 python -m nigehbaan.evaluation.run_replay \
-  --out-json ../report/evaluation_results.json \
+  --out-json ../nigehban_report/evaluation_results.json \
   --frontend-snapshot ../frontend/src/data/snapshot.ts \
   --enforce-gates
 
@@ -86,7 +86,7 @@ nigehbaan/
 ├── backend/                 # Python LSTM, SAR U-Net, Fairness LP, Governance Engine & FastAPI
 ├── frontend/                # React + TypeScript + Vite PDMA Duty Officer HITL Portal
 ├── governance_toolkit/      # Standalone NIST AI RMF / ISO 42001 / National AI Policy 2025 docs
-└── report/                  # 6-page IEEE Conference LaTeX manuscript, BibTeX & generated PDF
+└── nigehban_report/         # 6-page IEEE Conference LaTeX manuscript, BibTeX & generated PDF
 ```
 
 ---
