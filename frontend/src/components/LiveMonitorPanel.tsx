@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { HydrographChart, type HydroPoint } from "./HydrographChart";
-import type { LiveSindhData, LiveUcRow } from "../data/liveClient";
+import { describeWeatherCode, type LiveSindhData, type LiveUcRow } from "../data/liveClient";
 
 interface Props {
   liveData: LiveSindhData | null;
@@ -12,6 +12,15 @@ interface Props {
 
 type QuickFilter = "ALL" | "ALERTS" | "ACTIVE_FLOW" | "VULNERABLE";
 type ChartMode = "RIVER" | "RAIN_SOIL";
+
+const PMD_OFFICIAL_LINKS = [
+  { label: "PMD Sindh Regional ↗", url: "https://weather.gov.pk/regional/Sindh", isAlert: false },
+  { label: "FFD Flood Bulletins ↗", url: "https://ffd.pmd.gov.pk/bulletin/bulletin", isAlert: false },
+  { label: "PMD CAP Alerts ↗", url: "https://weather.gov.pk/home/cap-alerts", isAlert: true },
+  { label: "Daily Weather ↗", url: "https://weather.gov.pk/nwfc/daily-forecast", isAlert: false },
+  { label: "Satellite (FY2H) ↗", url: "https://weather.gov.pk/nwfc/satellite-images/7", isAlert: false },
+  { label: "Flood Assistant ↗", url: "https://ffd.weather.gov.pk/?assistant=flood", isAlert: false },
+];
 
 const RainSoilChart: React.FC<{ data: readonly HydroPoint[]; title: string }> = ({ data, title }) => {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -40,13 +49,14 @@ const RainSoilChart: React.FC<{ data: readonly HydroPoint[]; title: string }> = 
   return (
     <div>
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", marginBottom: "0.45rem" }}>
-        <div style={{ fontWeight: 600, fontSize: "0.86rem", color: "#192129" }}>{title}</div>
+        <div style={{ fontWeight: 700, fontSize: "0.9rem", color: "#0f293d" }}>{title}</div>
         {active ? (
-          <div className="mono" style={{ fontSize: "0.75rem", background: "#f9f8f5", border: "1px solid #d8d5cc", borderRadius: "3px", padding: "0.18rem 0.5rem", color: "#192129" }}>
-            {active.date} · Rain {(active.precipitation_mm ?? 0).toFixed(1)} mm · Soil {Math.round((active.soil_moisture ?? 0) * 100)}%
+          <div style={{ fontSize: "0.76rem", background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "6px", padding: "0.2rem 0.55rem", color: "#182736" }}>
+            <strong>{active.date}</strong> · Rain: <strong>{(active.precipitation_mm ?? 0).toFixed(1)} mm</strong> · Soil Wetness:{" "}
+            <strong>{Math.round((active.soil_moisture ?? 0) * 100)}%</strong>
           </div>
         ) : (
-          <div style={{ fontSize: "0.74rem", color: "#525d68" }}>Hover chart for daily values</div>
+          <div style={{ fontSize: "0.74rem", color: "#5a6c7d" }}>Hover over bars to inspect daily rain &amp; soil wetness</div>
         )}
       </div>
 
@@ -59,11 +69,11 @@ const RainSoilChart: React.FC<{ data: readonly HydroPoint[]; title: string }> = 
           const y = H - padB - f * (H - padT - padB);
           return (
             <g key={f}>
-              <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="#e7e5de" strokeDasharray="3,3" />
-              <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="10" fill="#1d4f91">
+              <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="#e2e8f0" strokeDasharray="3,3" />
+              <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="10" fill="#1d4ed8">
                 {Math.round(maxRain * f)}mm
               </text>
-              <text x={W - padR + 6} y={y + 4} textAnchor="start" fontSize="10" fill="#135e3d">
+              <text x={W - padR + 6} y={y + 4} textAnchor="start" fontSize="10" fill="#0b6b46">
                 {Math.round(f * 100)}%
               </text>
             </g>
@@ -82,8 +92,8 @@ const RainSoilChart: React.FC<{ data: readonly HydroPoint[]; title: string }> = 
                 y={y}
                 width={colW * 0.64}
                 height={barH}
-                rx={2}
-                fill={isHover ? "#1d4f91" : "#6495c9"}
+                rx={3}
+                fill={isHover ? "#1d4ed8" : "#60a5fa"}
                 fillOpacity={0.85}
               />
               <rect x={sx(idx) - colW / 2} y={padT} width={colW} height={H - padT - padB} fill="transparent" />
@@ -91,27 +101,34 @@ const RainSoilChart: React.FC<{ data: readonly HydroPoint[]; title: string }> = 
           );
         })}
 
-        <path d={soilPath} fill="none" stroke="#135e3d" strokeWidth="2.1" />
+        <path d={soilPath} fill="none" stroke="#0b6b46" strokeWidth="2.2" />
 
         {data
           .filter((_, idx) => idx % xStep === 0 || idx === data.length - 1)
           .map((d, idx, arr) => {
             const origIdx = data.indexOf(d);
             return (
-              <text key={d.day_idx + "-" + idx + "-" + arr.length} x={sx(origIdx)} y={H - 10} textAnchor="middle" fontSize="10" fill="#525d68">
+              <text key={d.day_idx + "-" + idx + "-" + arr.length} x={sx(origIdx)} y={H - 10} textAnchor="middle" fontSize="10" fill="#5a6c7d">
                 {d.date.slice(5)}
               </text>
             );
           })}
       </svg>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem", fontSize: "0.75rem", color: "#525d68", marginTop: "0.35rem" }}>
-        <span><strong style={{ color: "#1d4f91" }}>■</strong> Daily Rainfall (mm)</span>
-        <span><strong style={{ color: "#135e3d" }}>━━</strong> Soil Wetness (%)</span>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem", fontSize: "0.75rem", color: "#5a6c7d", marginTop: "0.35rem" }}>
+        <span><strong style={{ color: "#3b82f6" }}>▮</strong> Daily Rainfall (mm)</span>
+        <span><strong style={{ color: "#0b6b46" }}>━━</strong> Soil Wetness (%)</span>
       </div>
     </div>
   );
 };
+
+function shortDayLabel(dateStr: string, index: number): string {
+  if (index === 0) return "Today";
+  const d = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return dateStr.slice(5);
+  return d.toLocaleDateString("en-US", { weekday: "short", day: "numeric" });
+}
 
 export const LiveMonitorPanel: React.FC<Props> = ({
   liveData,
@@ -120,7 +137,7 @@ export const LiveMonitorPanel: React.FC<Props> = ({
   onRefresh,
   onJumpToSignOff,
 }) => {
-  const [selectedUcId, setSelectedUcId] = useState<string>("UC-SUK-02");
+  const [selectedUcId, setSelectedUcId] = useState<string>("UC-DAD-01");
   const [search, setSearch] = useState<string>("");
   const [districtFilter, setDistrictFilter] = useState<string>("ALL");
   const [quickFilter, setQuickFilter] = useState<QuickFilter>("ALL");
@@ -153,21 +170,19 @@ export const LiveMonitorPanel: React.FC<Props> = ({
       const maxFlow = Math.max(...ucs.map((u) => u.current_discharge_m3s));
       const maxRain = Math.max(...ucs.map((u) => u.rain_next_5d_mm));
       const alerts = ucs.filter((u) => u.alert_level !== "LEVEL-1 NORMAL").length;
-      const topUc = [...ucs].sort((a, b) => b.current_discharge_m3s - a.current_discharge_m3s)[0];
-      const tmaxVals = ucs.map((u) => u.temp_max_c).filter((v): v is number => v != null);
-      const tminVals = ucs.map((u) => u.temp_min_c).filter((v): v is number => v != null);
-      const windVals = ucs.map((u) => u.wind_max_kmh).filter((v): v is number => v != null);
+      const repUc =
+        [...ucs].sort((a, b) => b.current_discharge_m3s - a.current_discharge_m3s)[0] || ucs[0];
       return {
         district,
         count: ucs.length,
         maxFlow,
         maxRain,
         alerts,
-        topUcId: topUc.uc_id,
-        condition: topUc.weather_condition || "Fair / Dry",
-        tmax: tmaxVals.length ? Math.max(...tmaxVals) : null,
-        tmin: tminVals.length ? Math.min(...tminVals) : null,
-        wind: windVals.length ? Math.max(...windVals) : null,
+        topUcId: repUc.uc_id,
+        tempC: repUc.current_temp_c ?? 22,
+        tempMax: repUc.today_temp_max_c ?? 25,
+        tempMin: repUc.today_temp_min_c ?? 12,
+        weatherCode: repUc.current_weather_code ?? 0,
       };
     });
   }, [liveData]);
@@ -175,9 +190,9 @@ export const LiveMonitorPanel: React.FC<Props> = ({
   if (loading && !liveData) {
     return (
       <div className="card">
-        <h2>Sindh Weather &amp; Flood Operations Desk</h2>
+        <h2>Loading Live Sindh Weather &amp; River Forecast...</h2>
         <p className="card-subtitle">
-          Loading live weather, temperature, and river discharge observations for 24 Sindh Union Councils...
+          Connecting to live meteorological and river discharge feeds for all 24 Sindh stations.
         </p>
       </div>
     );
@@ -186,10 +201,10 @@ export const LiveMonitorPanel: React.FC<Props> = ({
   if (error && !liveData) {
     return (
       <div className="card">
-        <h2>Live Station Feed Unavailable</h2>
-        <p style={{ color: "#a61b1b", fontWeight: 600 }}>{error}</p>
+        <h2>Unable to Load Live Weather Feed</h2>
+        <p style={{ color: "#b42318", fontWeight: 600 }}>{error}</p>
         <button className="btn btn-primary" onClick={onRefresh}>
-          Retry Connection
+          Try Again
         </button>
       </div>
     );
@@ -201,239 +216,246 @@ export const LiveMonitorPanel: React.FC<Props> = ({
   const selectedUc =
     liveData.union_councils.find((u) => u.uc_id === selectedUcId) || liveData.union_councils[0];
   const hydroSeries = liveData.hydrographs[selectedUc.uc_id] || [];
+  const wx = describeWeatherCode(selectedUc.current_weather_code ?? 0);
+  const forecastDays = selectedUc.forecast_5d || [];
 
   return (
     <>
-      <div className="card" style={{ marginBottom: "1rem", padding: "0.95rem 1.15rem" }}>
-        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-start", gap: "0.75rem" }}>
-          <div style={{ maxWidth: "820px" }}>
-            <div style={{ fontSize: "0.72rem", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em", color: "#525d68", marginBottom: "0.2rem" }}>
-              Synoptic Situation &amp; Provincial Warning Status · {liveData.window.current_date}
+      {/* Hero Section Modeled After weather.gov.pk Weather Now + Station Search */}
+      <section className="pmd-hero">
+        <div className="pmd-hero-grid">
+          <div>
+            <div className="hero-eyebrow">
+              <span className="live-dot" />
+              SINDH WEATHER &amp; FLOOD WATCH · {liveData.window.current_date}
             </div>
-            <div style={{ fontSize: "0.92rem", color: "#192129", fontWeight: 500 }}>
-              {liveData.synoptic_bulletin ||
-                "Live Sindh weather & river discharge outlook across 6 districts and 24 union councils."}
+            <h2 className="hero-title">Weather Now &amp; River Outlook</h2>
+            <p className="hero-desc">
+              Live station weather, 5-day forecasts, and river discharge across Dadu (pilot) and 5 comparative Sindh districts—paired with official PMD advisories.
+            </p>
+
+            <select
+              className="hero-station-select"
+              value={selectedUc.uc_id}
+              onChange={(e) => setSelectedUcId(e.target.value)}
+              aria-label="Search or pick Sindh station"
+            >
+              {liveData.union_councils.map((u) => (
+                <option key={u.uc_id} value={u.uc_id}>
+                  {u.district} — {u.uc_name} ({u.current_temp_c ?? "--"}°C · Flow {u.current_discharge_m3s.toFixed(0)} m³/s)
+                </option>
+              ))}
+            </select>
+
+            <div className="pmd-quick-bar">
+              {PMD_OFFICIAL_LINKS.map((link) => (
+                <a
+                  key={link.label}
+                  href={link.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`pmd-pill-link ${link.isAlert ? "alert-pill" : ""}`}
+                >
+                  {link.label}
+                </a>
+              ))}
             </div>
           </div>
-          <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-            <span className="badge badge-green">
-              {liveData.via === "fastapi" ? "Backend Feed" : "Direct Station Feed"}
-            </span>
-            <button className="btn btn-sm" onClick={onRefresh} disabled={loading}>
-              {loading ? "Refreshing..." : "Refresh"}
-            </button>
+
+          <div>
+            <div className="weather-now-card">
+              <div className="weather-now-top">
+                <div>
+                  <div style={{ fontSize: "0.75rem", opacity: 0.8, fontWeight: 600 }}>
+                    {selectedUc.district.toUpperCase()} · {selectedUc.rural_urban.toUpperCase()} STATION
+                  </div>
+                  <div style={{ fontSize: "1.08rem", fontWeight: 800 }}>{selectedUc.uc_name}</div>
+                </div>
+                <span
+                  className={`badge ${
+                    selectedUc.alert_level === "LEVEL-3 EVACUATE"
+                      ? "badge-red"
+                      : selectedUc.alert_level === "LEVEL-2 WATCH"
+                        ? "badge-amber"
+                        : "badge-green"
+                  }`}
+                >
+                  {selectedUc.alert_level}
+                </span>
+              </div>
+
+              <div className="weather-temp-row">
+                <div style={{ fontSize: "2.6rem", lineHeight: 1 }}>{wx.icon}</div>
+                <div>
+                  <div className="weather-temp-big">{selectedUc.current_temp_c ?? "--"}°C</div>
+                  <div style={{ fontSize: "0.84rem", opacity: 0.9 }}>
+                    {wx.label} · High {selectedUc.today_temp_max_c ?? "--"}° / Low {selectedUc.today_temp_min_c ?? "--"}°
+                  </div>
+                </div>
+              </div>
+
+              <div className="weather-metrics-grid">
+                <div>
+                  <span>Wind</span>
+                  <strong>{selectedUc.current_wind_kmh ?? "--"} km/h</strong>
+                </div>
+                <div>
+                  <span>Humidity</span>
+                  <strong>{selectedUc.current_humidity_pct ?? "--"}%</strong>
+                </div>
+                <div>
+                  <span>River Flow</span>
+                  <strong>{selectedUc.current_discharge_m3s.toFixed(0)} m³/s</strong>
+                </div>
+                <div>
+                  <span>Sun Rise / Set</span>
+                  <strong>{selectedUc.sunrise || "--"} / {selectedUc.sunset || "--"}</strong>
+                </div>
+              </div>
+
+              {forecastDays.length > 0 && (
+                <div className="forecast-strip">
+                  {forecastDays.map((f, idx) => {
+                    const dw = describeWeatherCode(f.weather_code);
+                    return (
+                      <div className="forecast-mini" key={f.date}>
+                        <div className="day-lbl">{shortDayLabel(f.date, idx)}</div>
+                        <div className="icon-lg">{dw.icon}</div>
+                        <div style={{ fontWeight: 700 }}>
+                          {Math.round(f.temp_max_c)}° / {Math.round(f.temp_min_c)}°
+                        </div>
+                        <div style={{ opacity: 0.8, fontSize: "0.68rem" }}>
+                          {f.rain_mm > 0 ? `${f.rain_mm} mm` : "0 mm"}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div className="summary-strip">
-        <div className="summary-cell">
-          <div className="kpi-label">Observation Window</div>
-          <div className="kpi-value" style={{ fontSize: "1.22rem" }}>{liveData.window.current_date}</div>
-          <div className="kpi-sub">
-            {liveData.window.start_date} to {liveData.window.end_date}
-          </div>
+      {/* Sindh Regional Highlights Strip (Modeled after weather.gov.pk/regional/Sindh) */}
+      <div className="section-head">
+        <div>
+          <h2>Sindh Regional Highlights</h2>
+          <p>Click any district card to focus its weather, river flow, and towns below.</p>
         </div>
-
-        <div className="summary-cell">
-          <div className="kpi-label">Active Advisories</div>
-          <div className="kpi-value" style={{ fontSize: "1.22rem", color: liveData.summary.level3_count > 0 ? "#a61b1b" : "#135e3d" }}>
-            {liveData.summary.level3_count} Evacuate · {liveData.summary.level2_count} Watch
-          </div>
-          <div className="kpi-sub">{liveData.summary.level1_count} of {liveData.summary.uc_count} areas normal</div>
-        </div>
-
-        <div className="summary-cell">
-          <div className="kpi-label">Peak Indus Discharge (5d)</div>
-          <div className="kpi-value" style={{ fontSize: "1.22rem" }}>
-            {liveData.summary.max_discharge_m3s.toLocaleString()} <span style={{ fontSize: "0.82rem", fontWeight: 500 }}>m³/s</span>
-          </div>
-          <div className="kpi-sub">Copernicus GloFAS v4 mainstem</div>
-        </div>
-
-        <div className="summary-cell">
-          <div className="kpi-label">5-Day Max Rainfall</div>
-          <div className="kpi-value" style={{ fontSize: "1.22rem" }}>
-            {liveData.summary.max_rain_5d_mm.toFixed(1)} <span style={{ fontSize: "0.82rem", fontWeight: 500 }}>mm</span>
-          </div>
-          <div className="kpi-sub">Updated {new Date(liveData.fetched_at_utc).toLocaleTimeString()} UTC</div>
-        </div>
-      </div>
-
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "0.45rem" }}>
-        <span style={{ fontSize: "0.75rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "#525d68" }}>
-          Sindh 6-District Weather &amp; River Outlook (Click a district to filter)
-        </span>
-        {districtFilter !== "ALL" && (
-          <button type="button" className="btn btn-sm" onClick={() => setDistrictFilter("ALL")}>
-            Show All Districts
+        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+          <span className="badge badge-green">
+            {liveData.summary.level3_count} Evacuate · {liveData.summary.level2_count} Watch · {liveData.summary.level1_count} Normal
+          </span>
+          <button className="btn btn-sm" onClick={onRefresh} disabled={loading}>
+            {loading ? "Updating..." : "↻ Refresh"}
           </button>
-        )}
+        </div>
       </div>
 
-      <div className="district-strip">
+      <div className="district-grid">
         {districtCards.map((dc) => {
           const isSelected = districtFilter === dc.district;
+          const dw = describeWeatherCode(dc.weatherCode);
           return (
             <button
               key={dc.district}
               type="button"
-              className={`district-tile ${isSelected ? "selected" : ""}`}
+              className={`district-card ${isSelected ? "selected" : ""}`}
               onClick={() => {
                 setDistrictFilter(isSelected ? "ALL" : dc.district);
                 setSelectedUcId(dc.topUcId);
               }}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.25rem" }}>
-                <strong style={{ color: "#192129", fontSize: "0.9rem" }}>{dc.district}</strong>
-                <span className={`badge ${dc.alerts > 0 ? "badge-amber" : "badge-green"}`}>
-                  {dc.alerts > 0 ? `${dc.alerts} Watch` : "Normal"}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.35rem" }}>
+                <strong style={{ color: "#0f293d", fontSize: "0.94rem" }}>{dc.district}</strong>
+                <span style={{ fontSize: "1.25rem" }}>{dw.icon}</span>
+              </div>
+              <div style={{ display: "flex", alignItems: "baseline", gap: "0.45rem", marginBottom: "0.35rem" }}>
+                <span style={{ fontSize: "1.35rem", fontWeight: 800, color: "#0f293d" }}>{dc.tempC}°C</span>
+                <span style={{ fontSize: "0.75rem", color: "#5a6c7d" }}>
+                  {Math.round(dc.tempMax)}° / {Math.round(dc.tempMin)}°
                 </span>
               </div>
-              <div style={{ fontSize: "0.79rem", color: "#192129", marginBottom: "0.18rem" }}>
-                {dc.condition}
-                {dc.tmax != null && dc.tmin != null && (
-                  <span className="mono" style={{ marginLeft: "0.35rem", color: "#525d68" }}>
-                    {dc.tmax}° / {dc.tmin}°C
-                  </span>
-                )}
+              <div style={{ fontSize: "0.76rem", color: "#5a6c7d", marginBottom: "0.45rem" }}>
+                River: <strong>{dc.maxFlow.toFixed(0)} m³/s</strong> · 5d Rain: <strong>{dc.maxRain.toFixed(1)} mm</strong>
               </div>
-              <div className="mono" style={{ fontSize: "0.72rem", color: "#525d68" }}>
-                Flow {dc.maxFlow.toFixed(0)} m³/s · 5d Rain {dc.maxRain.toFixed(1)} mm
+              <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+                <span className={`badge ${dc.alerts > 0 ? "badge-amber" : "badge-green"}`}>
+                  {dc.alerts > 0 ? `${dc.alerts} Watch` : `${dc.count} Normal`}
+                </span>
+                {dc.district === "Dadu" && <span className="badge badge-blue">Pilot</span>}
               </div>
             </button>
           );
         })}
       </div>
 
-      <div className="grid-main-side">
-        <div className="card" style={{ marginBottom: 0 }}>
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "0.6rem", marginBottom: "0.75rem" }}>
-            <div>
-              <h2 style={{ margin: 0 }}>{selectedUc.uc_name} ({selectedUc.district})</h2>
-              <p className="card-subtitle" style={{ marginBottom: 0 }}>
-                14-day observed history + 5-day hydrological forecast
-              </p>
-            </div>
-            <div style={{ display: "flex", gap: "0.45rem", alignItems: "center", flexWrap: "wrap" }}>
-              <div className="filter-tabs">
-                <button
-                  type="button"
-                  className={`filter-tab ${chartMode === "RIVER" ? "active" : ""}`}
-                  onClick={() => setChartMode("RIVER")}
-                >
-                  River Flow
-                </button>
-                <button
-                  type="button"
-                  className={`filter-tab ${chartMode === "RAIN_SOIL" ? "active" : ""}`}
-                  onClick={() => setChartMode("RAIN_SOIL")}
-                >
-                  Rain &amp; Soil
-                </button>
-              </div>
-              <select
-                className="search-input"
-                style={{ minWidth: "210px" }}
-                value={selectedUc.uc_id}
-                onChange={(e) => setSelectedUcId(e.target.value)}
-                aria-label="Select Union Council"
+      {/* 20-Day River & Rainfall Chart */}
+      <div className="card">
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", marginBottom: "0.75rem" }}>
+          <div>
+            <h2 style={{ margin: 0 }}>{selectedUc.uc_name} — 20-Day River &amp; Rain Trend</h2>
+            <p className="card-subtitle" style={{ marginBottom: 0 }}>
+              14 past days + 5-day outlook · Danger Threshold: <strong>{selectedUc.flood_threshold_m3s} m³/s</strong> · Soil Wetness: <strong>{Math.round(selectedUc.current_soil_moisture * 100)}%</strong>
+            </p>
+          </div>
+          <div style={{ display: "flex", gap: "0.45rem", alignItems: "center", flexWrap: "wrap" }}>
+            <div className="filter-pills">
+              <button
+                type="button"
+                className={`filter-pill ${chartMode === "RIVER" ? "active" : ""}`}
+                onClick={() => setChartMode("RIVER")}
               >
-                {liveData.union_councils.map((u) => (
-                  <option key={u.uc_id} value={u.uc_id}>
-                    {u.district} — {u.uc_name}
-                  </option>
-                ))}
-              </select>
+                River Flow
+              </button>
+              <button
+                type="button"
+                className={`filter-pill ${chartMode === "RAIN_SOIL" ? "active" : ""}`}
+                onClick={() => setChartMode("RAIN_SOIL")}
+              >
+                Rain &amp; Soil
+              </button>
             </div>
-          </div>
-
-          {chartMode === "RIVER" ? (
-            <HydrographChart
-              data={hydroSeries}
-              title={`River Discharge (${liveData.window.start_date} to ${liveData.window.end_date})`}
-            />
-          ) : (
-            <RainSoilChart
-              data={hydroSeries}
-              title={`Daily Rainfall & Soil Wetness (${liveData.window.start_date} to ${liveData.window.end_date})`}
-            />
-          )}
-        </div>
-
-        <div className="card" style={{ marginBottom: 0 }}>
-          <h2>Station Briefing</h2>
-          <p className="card-subtitle">
-            {selectedUc.uc_id} · {selectedUc.rural_urban} · {selectedUc.gauge_density}
-          </p>
-
-          <div className="station-kv">
-            <span style={{ color: "#525d68" }}>Weather Today</span>
-            <strong>{selectedUc.weather_condition || "Fair / Dry"}</strong>
-          </div>
-          <div className="station-kv">
-            <span style={{ color: "#525d68" }}>Temp (Max / Min)</span>
-            <strong className="mono">
-              {selectedUc.temp_max_c != null ? `${selectedUc.temp_max_c}°C / ${selectedUc.temp_min_c}°C` : "—"}
-            </strong>
-          </div>
-          <div className="station-kv">
-            <span style={{ color: "#525d68" }}>Max Wind</span>
-            <strong className="mono">{selectedUc.wind_max_kmh != null ? `${selectedUc.wind_max_kmh} km/h` : "—"}</strong>
-          </div>
-          <div className="station-kv">
-            <span style={{ color: "#525d68" }}>Current River Flow</span>
-            <strong className="mono">{selectedUc.current_discharge_m3s.toFixed(1)} m³/s</strong>
-          </div>
-          <div className="station-kv">
-            <span style={{ color: "#525d68" }}>Danger Threshold</span>
-            <strong className="mono">{selectedUc.flood_threshold_m3s} m³/s</strong>
-          </div>
-          <div className="station-kv">
-            <span style={{ color: "#525d68" }}>5-Day Forecast Rain</span>
-            <strong className="mono">{selectedUc.rain_next_5d_mm.toFixed(1)} mm</strong>
-          </div>
-          <div className="station-kv">
-            <span style={{ color: "#525d68" }}>Soil Moisture</span>
-            <strong className="mono">{Math.round(selectedUc.current_soil_moisture * 100)}%</strong>
-          </div>
-          <div className="station-kv">
-            <span style={{ color: "#525d68" }}>Outreach Mode</span>
-            <strong>{selectedUc.offline_cascade_required ? "SMS + LHW + Mosque" : "SMS / IVR"}</strong>
-          </div>
-
-          <div style={{ marginTop: "0.9rem" }}>
-            <button
-              type="button"
-              className="btn btn-primary"
-              style={{ width: "100%" }}
-              onClick={() => onJumpToSignOff(selectedUc.uc_id)}
-            >
-              Open Officer Sign-Off for {selectedUc.uc_id}
+            <button className="btn btn-primary btn-sm" onClick={() => onJumpToSignOff(selectedUc.uc_id)}>
+              Approve Relief / Alert →
             </button>
           </div>
         </div>
+
+        {chartMode === "RIVER" ? (
+          <HydrographChart
+            data={hydroSeries}
+            title={`River Discharge (${liveData.window.start_date} to ${liveData.window.end_date})`}
+          />
+        ) : (
+          <RainSoilChart
+            data={hydroSeries}
+            title={`Rainfall & Soil Wetness (${liveData.window.start_date} to ${liveData.window.end_date})`}
+          />
+        )}
       </div>
 
+      {/* All 24 Sindh Stations Directory */}
       <div className="card">
-        <h2>Sindh Union Council Weather &amp; Hydrological Ledger (24 Stations)</h2>
+        <h2>Sindh Union Councils — Station Directory ({filteredUcs.length})</h2>
         <p className="card-subtitle">
-          Select any row to inspect its 20-day chart above, or open Officer Sign-Off directly.
+          Click any row to view its live weather card &amp; graph above, or click <strong>Send Alert</strong> to open the Officer Approval console.
         </p>
 
         <div className="toolbar-row">
-          <div className="filter-tabs">
-            <button className={`filter-tab ${quickFilter === "ALL" ? "active" : ""}`} onClick={() => setQuickFilter("ALL")}>
-              All ({liveData.union_councils.length})
+          <div className="filter-pills">
+            <button className={`filter-pill ${quickFilter === "ALL" ? "active" : ""}`} onClick={() => setQuickFilter("ALL")}>
+              All Stations ({liveData.union_councils.length})
             </button>
-            <button className={`filter-tab ${quickFilter === "ACTIVE_FLOW" ? "active" : ""}`} onClick={() => setQuickFilter("ACTIVE_FLOW")}>
+            <button className={`filter-pill ${quickFilter === "ACTIVE_FLOW" ? "active" : ""}`} onClick={() => setQuickFilter("ACTIVE_FLOW")}>
               Active River Flow
             </button>
-            <button className={`filter-tab ${quickFilter === "ALERTS" ? "active" : ""}`} onClick={() => setQuickFilter("ALERTS")}>
+            <button className={`filter-pill ${quickFilter === "ALERTS" ? "active" : ""}`} onClick={() => setQuickFilter("ALERTS")}>
               Watch &amp; Evacuate
             </button>
-            <button className={`filter-tab ${quickFilter === "VULNERABLE" ? "active" : ""}`} onClick={() => setQuickFilter("VULNERABLE")}>
-              Vulnerable (Q1–Q2)
+            <button className={`filter-pill ${quickFilter === "VULNERABLE" ? "active" : ""}`} onClick={() => setQuickFilter("VULNERABLE")}>
+              Priority Rural (Q1–Q2)
             </button>
           </div>
 
@@ -453,7 +475,7 @@ export const LiveMonitorPanel: React.FC<Props> = ({
             <input
               type="search"
               className="search-input"
-              placeholder="Filter by name or ID..."
+              placeholder="Search station or district..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -464,9 +486,9 @@ export const LiveMonitorPanel: React.FC<Props> = ({
           <table>
             <thead>
               <tr>
-                <th>Union Council</th>
+                <th>Station / Union Council</th>
                 <th>District</th>
-                <th>Weather / Temp</th>
+                <th>Weather</th>
                 <th>Rain (Today / 5d)</th>
                 <th>River Flow</th>
                 <th>Status</th>
@@ -475,59 +497,61 @@ export const LiveMonitorPanel: React.FC<Props> = ({
               </tr>
             </thead>
             <tbody>
-              {filteredUcs.map((u) => (
-                <tr
-                  key={u.uc_id}
-                  onClick={() => setSelectedUcId(u.uc_id)}
-                  style={{
-                    cursor: "pointer",
-                    background: u.uc_id === selectedUc.uc_id ? "#f3f8f5" : undefined,
-                  }}
-                >
-                  <td>
-                    <strong>{u.uc_name}</strong>
-                    <div className="mono" style={{ fontSize: "0.72rem", color: "#525d68" }}>
-                      {u.uc_id} · {u.rural_urban} · Q{u.wealth_quintile}
-                    </div>
-                  </td>
-                  <td>{u.district}</td>
-                  <td>
-                    <div>{u.weather_condition || "Fair / Dry"}</div>
-                    {u.temp_max_c != null && (
-                      <div className="mono" style={{ fontSize: "0.72rem", color: "#525d68" }}>
-                        {u.temp_max_c}° / {u.temp_min_c}°C
+              {filteredUcs.map((u) => {
+                const dw = describeWeatherCode(u.current_weather_code ?? 0);
+                return (
+                  <tr
+                    key={u.uc_id}
+                    onClick={() => setSelectedUcId(u.uc_id)}
+                    style={{
+                      cursor: "pointer",
+                      background: u.uc_id === selectedUc.uc_id ? "#f0fdf4" : undefined,
+                    }}
+                  >
+                    <td>
+                      <strong>{u.uc_name}</strong>
+                      <div style={{ fontSize: "0.73rem", color: "#5a6c7d" }}>
+                        {u.rural_urban} · Wealth Q{u.wealth_quintile} · Pop. {u.population.toLocaleString()}
                       </div>
-                    )}
-                  </td>
-                  <td className="mono">{u.current_rain_mm.toFixed(1)} / {u.rain_next_5d_mm.toFixed(1)} mm</td>
-                  <td className="mono"><strong>{u.current_discharge_m3s.toFixed(1)}</strong> m³/s</td>
-                  <td>
-                    <span
-                      className={`badge ${
-                        u.alert_level === "LEVEL-3 EVACUATE"
-                          ? "badge-red"
-                          : u.alert_level === "LEVEL-2 WATCH"
-                            ? "badge-amber"
-                            : "badge-green"
-                      }`}
-                    >
-                      {u.alert_level}
-                    </span>
-                  </td>
-                  <td style={{ fontSize: "0.76rem", color: "#525d68" }}>
-                    {u.offline_cascade_required ? "SMS + LHW + Mosque" : "SMS / Voice"}
-                  </td>
-                  <td onClick={(e) => e.stopPropagation()}>
-                    <button className="btn btn-sm" onClick={() => onJumpToSignOff(u.uc_id)}>
-                      Sign Alert
-                    </button>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td>{u.district}</td>
+                    <td>
+                      <span>{dw.icon} <strong>{u.current_temp_c ?? "--"}°C</strong></span>
+                    </td>
+                    <td>{u.current_rain_mm.toFixed(1)} / <strong>{u.rain_next_5d_mm.toFixed(1)} mm</strong></td>
+                    <td><strong>{u.current_discharge_m3s.toFixed(1)}</strong> m³/s</td>
+                    <td>
+                      <span
+                        className={`badge ${
+                          u.alert_level === "LEVEL-3 EVACUATE"
+                            ? "badge-red"
+                            : u.alert_level === "LEVEL-2 WATCH"
+                              ? "badge-amber"
+                              : "badge-green"
+                        }`}
+                      >
+                        {u.alert_level}
+                      </span>
+                    </td>
+                    <td>
+                      {u.offline_cascade_required ? (
+                        <span className="badge badge-amber">SMS + LHW + Mosque</span>
+                      ) : (
+                        <span className="badge badge-blue">SMS / Voice Call</span>
+                      )}
+                    </td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <button className="btn btn-sm" onClick={() => onJumpToSignOff(u.uc_id)}>
+                        Send Alert →
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
               {filteredUcs.length === 0 && (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: "center", color: "#525d68", padding: "1.25rem" }}>
-                    No stations match your filter.
+                  <td colSpan={8} style={{ textAlign: "center", color: "#5a6c7d", padding: "1.25rem" }}>
+                    No stations match your filter. Click &quot;All Stations&quot; to reset.
                   </td>
                 </tr>
               )}

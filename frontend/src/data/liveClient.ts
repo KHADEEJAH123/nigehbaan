@@ -1,6 +1,16 @@
 import { EVALUATION_SNAPSHOT } from "./snapshot";
 import type { HydroPoint } from "../components/HydrographChart";
 
+export interface ForecastDay {
+  date: string;
+  temp_max_c: number;
+  temp_min_c: number;
+  weather_code: number;
+  rain_mm: number;
+  wind_max_kmh: number;
+  discharge_m3s: number;
+}
+
 export interface LiveUcRow {
   uc_id: string;
   uc_name: string;
@@ -13,12 +23,17 @@ export interface LiveUcRow {
   population: number;
   flood_threshold_m3s: number;
   current_date: string;
+  current_temp_c: number;
+  current_humidity_pct: number;
+  current_wind_kmh: number;
+  current_weather_code: number;
+  today_temp_max_c: number;
+  today_temp_min_c: number;
+  sunrise: string;
+  sunset: string;
+  forecast_5d: ForecastDay[];
   current_rain_mm: number;
   rain_next_5d_mm: number;
-  temp_max_c?: number | null;
-  temp_min_c?: number | null;
-  wind_max_kmh?: number | null;
-  weather_condition?: string;
   current_soil_moisture: number;
   current_discharge_m3s: number;
   forecast_mean_5d_m3s: number;
@@ -32,9 +47,21 @@ export interface LiveUcRow {
   telemetry_valid: boolean;
 }
 
+export function describeWeatherCode(code: number): { label: string; icon: string } {
+  if (code === 0) return { label: "Clear Sky", icon: "☀️" };
+  if (code === 1) return { label: "Mainly Clear", icon: "🌤️" };
+  if (code === 2) return { label: "Partly Cloudy", icon: "⛅" };
+  if (code === 3) return { label: "Overcast", icon: "☁️" };
+  if (code === 45 || code === 48) return { label: "Fog / Mist", icon: "🌫️" };
+  if (code >= 51 && code <= 57) return { label: "Drizzle", icon: "🌦️" };
+  if (code >= 61 && code <= 67) return { label: "Rain", icon: "🌧️" };
+  if (code >= 80 && code <= 82) return { label: "Rain Showers", icon: "🌦️" };
+  if (code >= 95) return { label: "Thunderstorm", icon: "⛈️" };
+  return { label: "Fair Weather", icon: "🌤️" };
+}
+
 export interface LiveSindhData {
   source: string;
-  synoptic_bulletin?: string;
   via: "fastapi" | "browser-open-meteo";
   fetched_at_utc: string;
   window: {
@@ -253,31 +280,10 @@ function buildLiveReliefOptimization(rows: LiveUcRow[]) {
   };
 }
 
-const WMO_LABELS: Record<number, string> = {
-  0: "Clear sky",
-  1: "Mainly clear",
-  2: "Partly cloudy",
-  3: "Overcast",
-  45: "Fog / Haze",
-  48: "Depositing rime fog",
-  51: "Light drizzle",
-  53: "Moderate drizzle",
-  55: "Dense drizzle",
-  61: "Light rain",
-  63: "Moderate rain",
-  65: "Heavy rain",
-  80: "Rain showers",
-  81: "Moderate showers",
-  82: "Violent showers",
-  95: "Thunderstorm",
-  96: "Thunderstorm with hail",
-  99: "Severe thunderstorm",
-};
-
 async function fetchDirectFromOpenMeteo(): Promise<LiveSindhData> {
   const lats = UC_META.map((u) => u.lat.toFixed(4)).join(",");
   const lons = UC_META.map((u) => u.lon.toFixed(4)).join(",");
-  const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&daily=precipitation_sum,temperature_2m_max,temperature_2m_min,weather_code,wind_speed_10m_max&hourly=soil_moisture_0_to_7cm&past_days=14&forecast_days=6&timezone=Asia/Karachi`;
+  const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code,precipitation&daily=precipitation_sum,temperature_2m_max,temperature_2m_min,weather_code,sunrise,sunset,wind_speed_10m_max&hourly=soil_moisture_0_to_7cm&past_days=14&forecast_days=6&timezone=Asia/Karachi`;
   const floodUrl = `https://flood-api.open-meteo.com/v1/flood?latitude=${lats}&longitude=${lons}&daily=river_discharge,river_discharge_mean,river_discharge_max,river_discharge_min&past_days=14&forecast_days=6`;
 
   const [wRes, fRes] = await Promise.all([fetch(weatherUrl), fetch(floodUrl)]);
@@ -318,6 +324,13 @@ async function fetchDirectFromOpenMeteo(): Promise<LiveSindhData> {
     });
 
     const precip: number[] = (wDaily.precipitation_sum || []).map((v: number | null) => Number(v ?? 0));
+    const tMax: number[] = (wDaily.temperature_2m_max || []).map((v: number | null) => Number(v ?? 25));
+    const tMin: number[] = (wDaily.temperature_2m_min || []).map((v: number | null) => Number(v ?? 12));
+    const wCodes: number[] = (wDaily.weather_code || []).map((v: number | null) => Number(v ?? 0));
+    const windMax: number[] = (wDaily.wind_speed_10m_max || []).map((v: number | null) => Number(v ?? 8));
+    const sunrises: string[] = wDaily.sunrise || [];
+    const sunsets: string[] = wDaily.sunset || [];
+    const curW = wItems[i].current || {};
     const series: HydroPoint[] = dates.map((d, idx) => {
       const [obs, mean, max, min] = fMap[d] || [0, 0, 0, 0];
       const smArr = soilByDay[d] || [];
@@ -342,11 +355,6 @@ async function fetchDirectFromOpenMeteo(): Promise<LiveSindhData> {
 
     const curRain = precip[todayIdx] ?? 0;
     const rain5d = precip.slice(todayIdx, todayIdx + 5).reduce((a, b) => a + b, 0);
-    const tmax = wDaily.temperature_2m_max?.[todayIdx] != null ? Number(Number(wDaily.temperature_2m_max[todayIdx]).toFixed(1)) : null;
-    const tmin = wDaily.temperature_2m_min?.[todayIdx] != null ? Number(Number(wDaily.temperature_2m_min[todayIdx]).toFixed(1)) : null;
-    const wind = wDaily.wind_speed_10m_max?.[todayIdx] != null ? Number(Number(wDaily.wind_speed_10m_max[todayIdx]).toFixed(1)) : null;
-    const wmo = wDaily.weather_code?.[todayIdx];
-    const cond = wmo != null ? WMO_LABELS[Number(wmo)] || "Fair" : "Fair / Dry";
     const curSoil = series[todayIdx]?.soil_moisture ?? 0.25;
     const curQ = series[todayIdx]?.true_m3s ?? 0;
     const next5 = series.slice(todayIdx, todayIdx + 5);
@@ -365,6 +373,21 @@ async function fetchDirectFromOpenMeteo(): Promise<LiveSindhData> {
           ? "LEVEL-2 WATCH"
           : "LEVEL-1 NORMAL";
 
+    const forecast_5d: ForecastDay[] = dates.slice(todayIdx, todayIdx + 5).map((d, k) => {
+      const idx = todayIdx + k;
+      return {
+        date: d,
+        temp_max_c: Number((tMax[idx] ?? 25).toFixed(1)),
+        temp_min_c: Number((tMin[idx] ?? 12).toFixed(1)),
+        weather_code: Number(wCodes[idx] ?? 0),
+        rain_mm: Number((precip[idx] ?? 0).toFixed(1)),
+        wind_max_kmh: Number((windMax[idx] ?? 8).toFixed(1)),
+        discharge_m3s: series[idx]?.pred_m3s ?? 0,
+      };
+    });
+    const sr = String(sunrises[todayIdx] || "");
+    const ss = String(sunsets[todayIdx] || "");
+
     return {
       uc_id: uc.uc_id,
       uc_name: uc.uc_name,
@@ -377,12 +400,17 @@ async function fetchDirectFromOpenMeteo(): Promise<LiveSindhData> {
       population: uc.population,
       flood_threshold_m3s: uc.flood_threshold_m3s,
       current_date: dates[todayIdx],
+      current_temp_c: Number(Number(curW.temperature_2m ?? tMax[todayIdx] ?? 22).toFixed(1)),
+      current_humidity_pct: Math.round(Number(curW.relative_humidity_2m ?? 50)),
+      current_wind_kmh: Number(Number(curW.wind_speed_10m ?? windMax[todayIdx] ?? 8).toFixed(1)),
+      current_weather_code: Number(curW.weather_code ?? wCodes[todayIdx] ?? 0),
+      today_temp_max_c: Number((tMax[todayIdx] ?? 25).toFixed(1)),
+      today_temp_min_c: Number((tMin[todayIdx] ?? 12).toFixed(1)),
+      sunrise: sr.length >= 5 ? sr.slice(-5) : "",
+      sunset: ss.length >= 5 ? ss.slice(-5) : "",
+      forecast_5d,
       current_rain_mm: Number(curRain.toFixed(2)),
       rain_next_5d_mm: Number(rain5d.toFixed(2)),
-      temp_max_c: tmax,
-      temp_min_c: tmin,
-      wind_max_kmh: wind,
-      weather_condition: cond,
       current_soil_moisture: Number(curSoil.toFixed(4)),
       current_discharge_m3s: Number(curQ.toFixed(2)),
       forecast_mean_5d_m3s: Number(meanQ5d.toFixed(2)),
@@ -397,19 +425,8 @@ async function fetchDirectFromOpenMeteo(): Promise<LiveSindhData> {
     };
   });
 
-  const lvl3Cnt = rows.filter((r) => r.alert_level === "LEVEL-3 EVACUATE").length;
-  const lvl2Cnt = rows.filter((r) => r.alert_level === "LEVEL-2 WATCH").length;
-  const maxR5d = Math.max(...rows.map((r) => r.rain_next_5d_mm));
-  const synopticBulletin =
-    lvl3Cnt > 0
-      ? `Flood Emergency Advisory: ${lvl3Cnt} union council(s) exceed critical discharge/rainfall thresholds; PDMA duty-officer sign-off required before public warning dispatch.`
-      : lvl2Cnt > 0 || maxR5d >= 20
-        ? `Pre-Alert Watch: Elevated river flow or approaching rainfall (up to ${maxR5d.toFixed(1)} mm over 5 days) detected across ${lvl2Cnt} union council(s) in Sindh.`
-        : "Normal Outlook: Dry continental air prevails across Sindh with negligible 5-day rainfall forecast and no active river flood warnings.";
-
   return {
     source: "Open-Meteo Weather Forecast API + Open-Meteo Global Flood API (GloFAS v4)",
-    synoptic_bulletin: synopticBulletin,
     via: "browser-open-meteo",
     fetched_at_utc: new Date().toISOString(),
     window: {

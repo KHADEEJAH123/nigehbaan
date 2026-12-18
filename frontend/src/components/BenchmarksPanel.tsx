@@ -22,33 +22,33 @@ export const BenchmarksPanel: React.FC<Props> = ({ data, hitlKpis }) => {
             </p>
           </div>
           <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-            <div className="filter-tabs">
+            <div className="filter-pills">
               <button
                 type="button"
-                className={`filter-tab ${season === "2022" ? "active" : ""}`}
+                className={`filter-pill ${season === "2022" ? "active" : ""}`}
                 onClick={() => setSeason("2022")}
               >
                 2022 Mega-Flood
               </button>
               <button
                 type="button"
-                className={`filter-tab ${season === "2025" ? "active" : ""}`}
+                className={`filter-pill ${season === "2025" ? "active" : ""}`}
                 onClick={() => setSeason("2025")}
               >
                 2025 Monsoon
               </button>
             </div>
-            <div className="filter-tabs">
+            <div className="filter-pills">
               <button
                 type="button"
-                className={`filter-tab ${section === "summary" ? "active" : ""}`}
+                className={`filter-pill ${section === "summary" ? "active" : ""}`}
                 onClick={() => setSection("summary")}
               >
                 Summary &amp; Fairness
               </button>
               <button
                 type="button"
-                className={`filter-tab ${section === "forecast" ? "active" : ""}`}
+                className={`filter-pill ${section === "forecast" ? "active" : ""}`}
                 onClick={() => setSection("forecast")}
               >
                 Hydrograph &amp; Satellite Map

@@ -57,14 +57,15 @@ export const HydrographChart: React.FC<Props> = ({ data, title }) => {
   return (
     <div style={{ position: "relative" }}>
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", marginBottom: "0.45rem" }}>
-        <div style={{ fontWeight: 600, fontSize: "0.86rem", color: "#192129" }}>{title}</div>
+        <div style={{ fontWeight: 700, fontSize: "0.9rem", color: "#0e2a3b" }}>{title}</div>
         {activePoint ? (
-          <div className="mono" style={{ fontSize: "0.75rem", background: "#f9f8f5", border: "1px solid #d8d5cc", borderRadius: "3px", padding: "0.18rem 0.5rem", color: "#192129" }}>
-            {activePoint.date} · Flow {activePoint.true_m3s.toFixed(1)} · Forecast {activePoint.pred_m3s.toFixed(1)} ({activePoint.lo90_m3s.toFixed(0)}–{activePoint.hi90_m3s.toFixed(0)} m³/s)
-            {activePoint.precipitation_mm !== undefined && ` · Rain ${activePoint.precipitation_mm} mm`}
+          <div style={{ fontSize: "0.76rem", background: "#eff8ff", border: "1px solid #bfdbfe", borderRadius: "6px", padding: "0.2rem 0.55rem", color: "#102a43" }}>
+            <strong>{activePoint.date}</strong> · Flow: <strong>{activePoint.true_m3s.toFixed(1)} m³/s</strong> · Forecast:{" "}
+            <strong>{activePoint.pred_m3s.toFixed(1)}</strong> ({activePoint.lo90_m3s.toFixed(0)}–{activePoint.hi90_m3s.toFixed(0)})
+            {activePoint.precipitation_mm !== undefined && <> · Rain: <strong>{activePoint.precipitation_mm} mm</strong></>}
           </div>
         ) : (
-          <div style={{ fontSize: "0.74rem", color: "#525d68" }}>Hover chart for daily values</div>
+          <div style={{ fontSize: "0.74rem", color: "#52677a" }}>Hover over chart to inspect daily values</div>
         )}
       </div>
 
@@ -85,16 +86,16 @@ export const HydrographChart: React.FC<Props> = ({ data, title }) => {
           );
         })}
 
-        <polygon points={`${upperBand} ${lowerBand}`} fill="#1d4f91" fillOpacity="0.14" />
+        <polygon points={`${upperBand} ${lowerBand}`} fill="#3b82f6" fillOpacity="0.18" />
 
-        <line x1={padL} y1={threshY} x2={W - padR} y2={threshY} stroke="#a61b1b" strokeWidth="1.4" strokeDasharray="6,4" />
-        <text x={W - padR - 4} y={threshY - 5} textAnchor="end" fontSize="10" fontWeight="700" fill="#a61b1b">
+        <line x1={padL} y1={threshY} x2={W - padR} y2={threshY} stroke="#b42318" strokeWidth="1.5" strokeDasharray="6,4" />
+        <text x={W - padR - 4} y={threshY - 5} textAnchor="end" fontSize="10" fontWeight="700" fill="#b42318">
           Danger Level ({Math.round(data[0].threshold_m3s)} m³/s)
         </text>
 
-        <path d={toLine((d) => d.glofas_m3s)} fill="none" stroke="#b7791f" strokeWidth="1.4" strokeDasharray="2,3" />
-        <path d={toLine((d) => d.true_m3s)} fill="none" stroke="#192129" strokeWidth="2.1" />
-        <path d={toLine((d) => d.pred_m3s)} fill="none" stroke="#1d4f91" strokeWidth="1.8" strokeDasharray="5,3" />
+        <path d={toLine((d) => d.glofas_m3s)} fill="none" stroke="#d97706" strokeWidth="1.4" strokeDasharray="2,3" />
+        <path d={toLine((d) => d.true_m3s)} fill="none" stroke="#102a43" strokeWidth="2.1" />
+        <path d={toLine((d) => d.pred_m3s)} fill="none" stroke="#175cd3" strokeWidth="1.8" strokeDasharray="5,3" />
 
         {activePoint && (
           <g>
@@ -138,11 +139,11 @@ export const HydrographChart: React.FC<Props> = ({ data, title }) => {
           ))}
       </svg>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem", fontSize: "0.75rem", color: "#525d68", marginTop: "0.35rem" }}>
-        <span><strong style={{ color: "#192129" }}>━━</strong> Observed Flow</span>
-        <span><strong style={{ color: "#1d4f91" }}>┅┅</strong> Forecast Flow</span>
-        <span><strong style={{ color: "#1d4f91" }}>▮</strong> Expected Range (90%)</span>
-        <span><strong style={{ color: "#b7791f" }}>····</strong> GloFAS Model</span>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem", fontSize: "0.75rem", color: "#52677a", marginTop: "0.35rem" }}>
+        <span><strong style={{ color: "#102a43" }}>━━</strong> Observed / Current Water Flow</span>
+        <span><strong style={{ color: "#175cd3" }}>┅┅</strong> Forecast Flow</span>
+        <span><strong style={{ color: "#3b82f6" }}>▮</strong> Expected Range (90% Uncertainty)</span>
+        <span><strong style={{ color: "#d97706" }}>····</strong> Global Flood Model (GloFAS)</span>
       </div>
     </div>
   );

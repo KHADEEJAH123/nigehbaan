@@ -28,33 +28,6 @@ from nigehbaan.models.relief_optimizer import compute_priority_scores, optimize_
 OPEN_METEO_WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
 OPEN_METEO_FLOOD_URL = "https://flood-api.open-meteo.com/v1/flood"
 
-WMO_WEATHER_LABELS: dict[int, str] = {
-    0: "Clear sky",
-    1: "Mainly clear",
-    2: "Partly cloudy",
-    3: "Overcast",
-    45: "Fog / Haze",
-    48: "Depositing rime fog",
-    51: "Light drizzle",
-    53: "Moderate drizzle",
-    55: "Dense drizzle",
-    61: "Light rain",
-    63: "Moderate rain",
-    65: "Heavy rain",
-    80: "Rain showers",
-    81: "Moderate showers",
-    82: "Violent showers",
-    95: "Thunderstorm",
-    96: "Thunderstorm with hail",
-    99: "Severe thunderstorm",
-}
-
-
-def _describe_wmo_code(code: int | float | None) -> str:
-    if code is None:
-        return "Fair / Dry"
-    return WMO_WEATHER_LABELS.get(int(code), "Fair")
-
 
 def _normalize_batch_response(payload: Any, expected_count: int) -> list[dict[str, Any]]:
     if isinstance(payload, list):
@@ -125,7 +98,8 @@ def fetch_live_sindh_snapshot(
     weather_params = {
         "latitude": lats,
         "longitude": lons,
-        "daily": "precipitation_sum,temperature_2m_max,temperature_2m_min,weather_code,wind_speed_10m_max",
+        "current": "temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code,precipitation",
+        "daily": "precipitation_sum,temperature_2m_max,temperature_2m_min,weather_code,sunrise,sunset,wind_speed_10m_max",
         "hourly": "soil_moisture_0_to_7cm",
         "past_days": past_days,
         "forecast_days": forecast_days,
@@ -170,10 +144,13 @@ def fetch_live_sindh_snapshot(
         n_days = len(dates)
 
         precip = _safe_float_series(w_daily.get("precipitation_sum"), n_days)
-        tmax_series = _safe_float_series(w_daily.get("temperature_2m_max"), n_days)
-        tmin_series = _safe_float_series(w_daily.get("temperature_2m_min"), n_days)
-        wind_series = _safe_float_series(w_daily.get("wind_speed_10m_max"), n_days)
-        wmo_raw = w_daily.get("weather_code") or []
+        t_max = _safe_float_series(w_daily.get("temperature_2m_max"), n_days)
+        t_min = _safe_float_series(w_daily.get("temperature_2m_min"), n_days)
+        w_codes = w_daily.get("weather_code") or [0] * n_days
+        wind_max = _safe_float_series(w_daily.get("wind_speed_10m_max"), n_days)
+        sunrises = w_daily.get("sunrise") or [""] * n_days
+        sunsets = w_daily.get("sunset") or [""] * n_days
+        cur_weather = w_item.get("current") or {}
         soil_daily = _daily_soil_moisture(w_item.get("hourly", {}), dates)
         all_live_rains.extend(precip[: today_idx + 1])
 
@@ -216,11 +193,6 @@ def fetch_live_sindh_snapshot(
 
         cur_rain = precip[today_idx]
         cur_soil = soil_daily[today_idx]
-        cur_tmax = round(tmax_series[today_idx], 1) if w_daily.get("temperature_2m_max") else None
-        cur_tmin = round(tmin_series[today_idx], 1) if w_daily.get("temperature_2m_min") else None
-        cur_wind = round(wind_series[today_idx], 1) if w_daily.get("wind_speed_10m_max") else None
-        cur_wmo = wmo_raw[today_idx] if today_idx < len(wmo_raw) else None
-        cur_condition = _describe_wmo_code(cur_wmo)
         cur_q = series[today_idx]["true_m3s"]
         rain_next_5d = float(sum(precip[today_idx : min(n_days, today_idx + 5)]))
         peak_q_5d = float(
@@ -242,6 +214,21 @@ def fetch_live_sindh_snapshot(
         alert_level = _compute_alert_level(uc, discharge_ratio, rain_next_5d)
 
         v_info = vuln_map[uc.uc_id]
+        forecast_5d = [
+            {
+                "date": dates[i],
+                "temp_max_c": round(t_max[i], 1),
+                "temp_min_c": round(t_min[i], 1),
+                "weather_code": int(w_codes[i] or 0) if i < len(w_codes) else 0,
+                "rain_mm": round(precip[i], 1),
+                "wind_max_kmh": round(wind_max[i], 1),
+                "discharge_m3s": series[i]["pred_m3s"],
+            }
+            for i in range(today_idx, min(n_days, today_idx + 5))
+        ]
+        sr_str = str(sunrises[today_idx]) if today_idx < len(sunrises) else ""
+        ss_str = str(sunsets[today_idx]) if today_idx < len(sunsets) else ""
+
         live_rows.append(
             {
                 "uc_id": uc.uc_id,
@@ -259,12 +246,17 @@ def fetch_live_sindh_snapshot(
                 "primary_language": uc.primary_language,
                 "flood_threshold_m3s": uc.flood_threshold_m3s,
                 "current_date": dates[today_idx],
+                "current_temp_c": round(float(cur_weather.get("temperature_2m", t_max[today_idx])), 1),
+                "current_humidity_pct": int(round(float(cur_weather.get("relative_humidity_2m", 50)))),
+                "current_wind_kmh": round(float(cur_weather.get("wind_speed_10m", wind_max[today_idx])), 1),
+                "current_weather_code": int(cur_weather.get("weather_code", w_codes[today_idx] if today_idx < len(w_codes) else 0) or 0),
+                "today_temp_max_c": round(t_max[today_idx], 1),
+                "today_temp_min_c": round(t_min[today_idx], 1),
+                "sunrise": sr_str[-5:] if len(sr_str) >= 5 else "",
+                "sunset": ss_str[-5:] if len(ss_str) >= 5 else "",
+                "forecast_5d": forecast_5d,
                 "current_rain_mm": round(cur_rain, 2),
                 "rain_next_5d_mm": round(rain_next_5d, 2),
-                "temp_max_c": cur_tmax,
-                "temp_min_c": cur_tmin,
-                "wind_max_kmh": cur_wind,
-                "weather_condition": cur_condition,
                 "current_soil_moisture": cur_soil,
                 "current_discharge_m3s": round(cur_q, 2),
                 "forecast_mean_5d_m3s": round(mean_q_5d, 2),
@@ -291,28 +283,8 @@ def fetch_live_sindh_snapshot(
     ref_rain = generate_monsoon_timeseries(2020, seed=42)["rainfall_mm"].to_numpy()
     live_drift = compute_psi_drift(ref_rain, np.asarray(all_live_rains, dtype=float))
 
-    lvl3_cnt = sum(1 for r in live_rows if r["alert_level"] == "LEVEL-3 EVACUATE")
-    lvl2_cnt = sum(1 for r in live_rows if r["alert_level"] == "LEVEL-2 WATCH")
-    max_r5d = max(r["rain_next_5d_mm"] for r in live_rows)
-    if lvl3_cnt > 0:
-        synoptic_bulletin = (
-            f"Flood Emergency Advisory: {lvl3_cnt} union council(s) exceed critical discharge/rainfall thresholds; "
-            f"PDMA duty-officer sign-off required before public warning dispatch."
-        )
-    elif lvl2_cnt > 0 or max_r5d >= 20.0:
-        synoptic_bulletin = (
-            f"Pre-Alert Watch: Elevated river flow or approaching rainfall (up to {max_r5d:.1f} mm over 5 days) "
-            f"detected across {lvl2_cnt} union council(s) in Sindh."
-        )
-    else:
-        synoptic_bulletin = (
-            "Normal Outlook: Dry continental air prevails across Sindh with negligible 5-day rainfall forecast "
-            "and no active river flood warnings."
-        )
-
     return {
         "source": "Open-Meteo Weather Forecast API + Open-Meteo Global Flood API (GloFAS v4)",
-        "synoptic_bulletin": synoptic_bulletin,
         "fetched_at_utc": datetime.now(timezone.utc).isoformat(),
         "timezone": "Asia/Karachi",
         "window": {

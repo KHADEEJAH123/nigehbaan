@@ -7,9 +7,6 @@ import { AlertsGrievancePanel, type ReceiverConfig } from "./components/AlertsGr
 import { TrustSafetyPanel } from "./components/TrustSafetyPanel";
 import { BenchmarksPanel } from "./components/BenchmarksPanel";
 
-type TabId = "live" | "relief" | "alerts" | "safety" | "benchmarks";
-type Role = "PDMA_DUTY_OFFICER" | "GOVERNANCE_AUDITOR" | "COMMUNITY_VIEWER";
-
 const RECEIVER_STORAGE_KEY = "nigehbaan_receiver_v1";
 
 function loadReceiverConfig(): ReceiverConfig {
@@ -29,6 +26,9 @@ function loadReceiverConfig(): ReceiverConfig {
   };
 }
 
+type TabId = "live" | "relief" | "alerts" | "safety" | "benchmarks";
+type Role = "PDMA_DUTY_OFFICER" | "GOVERNANCE_AUDITOR" | "COMMUNITY_VIEWER";
+
 async function sha256Hex(text: string): Promise<string> {
   const bytes = new TextEncoder().encode(text);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -42,6 +42,109 @@ export default function App() {
   const [role, setRole] = useState<Role>("PDMA_DUTY_OFFICER");
   const [signOffUcId, setSignOffUcId] = useState<string>("UC-DAD-01");
   const [receiverConfig, setReceiverConfig] = useState<ReceiverConfig>(() => loadReceiverConfig());
+
+  const updateReceiverConfig = (next: ReceiverConfig) => {
+    setReceiverConfig(next);
+    try {
+      localStorage.setItem(RECEIVER_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const fireBrowserNotification = (title: string, body: string) => {
+    if (
+      receiverConfig.browserPushEnabled &&
+      typeof window !== "undefined" &&
+      "Notification" in window &&
+      Notification.permission === "granted"
+    ) {
+      new Notification(title, { body });
+    }
+  };
+
+  const handleSendTestAlert = async (): Promise<{ ok: boolean; message: string }> => {
+    fireBrowserNotification(
+      "Nigehbaan Test Flood Alert",
+      "Your device is connected to receive live Sindh flood warnings."
+    );
+    try {
+      const res = await fetch("/api/alerts/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ntfy_topic: receiverConfig.ntfyTopic || null,
+          webhook_url: receiverConfig.webhookUrl || null,
+          telegram_bot_token: receiverConfig.telegramBotToken || null,
+          telegram_chat_id: receiverConfig.telegramChatId || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        return { ok: false, message: json.detail || "Failed to send test alert." };
+      }
+      const okTargets = (json.deliveries || [])
+        .filter((d: any) => d.ok)
+        .map((d: any) => d.target);
+      if (okTargets.length > 0) {
+        return {
+          ok: true,
+          message: `Live test alert delivered to: ${okTargets.join(", ")}.`,
+        };
+      }
+      return {
+        ok: false,
+        message: `Delivery attempted but failed: ${JSON.stringify(json.deliveries)}`,
+      };
+    } catch {
+      return {
+        ok: receiverConfig.browserPushEnabled,
+        message: receiverConfig.browserPushEnabled
+          ? "Browser notification sent! Run the local backend (uvicorn) to also push to ntfy.sh phone, Discord, or Telegram."
+          : "Local backend not running. Start uvicorn for phone/Discord/Telegram push, or enable Browser Popups.",
+      };
+    }
+  };
+
+  const handleDispatchAlertPacket = async (pkt: any): Promise<{ ok: boolean; message: string }> => {
+    fireBrowserNotification(
+      `[PDMA-SINDH] ${pkt.warning_level}: ${pkt.uc_name}`,
+      pkt.sms_english
+    );
+    try {
+      const res = await fetch("/api/alerts/dispatch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          uc_name: pkt.uc_name,
+          district: pkt.district,
+          warning_level: pkt.warning_level,
+          verification_token: pkt.verification_token,
+          message: pkt.sms_english,
+          urdu_summary: pkt.sms_urdu,
+          ntfy_topic: receiverConfig.ntfyTopic || null,
+          webhook_url: receiverConfig.webhookUrl || null,
+          telegram_bot_token: receiverConfig.telegramBotToken || null,
+          telegram_chat_id: receiverConfig.telegramChatId || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        return { ok: false, message: json.detail || "Real-time push failed." };
+      }
+      const okTargets = (json.deliveries || [])
+        .filter((d: any) => d.ok)
+        .map((d: any) => d.target);
+      return okTargets.length > 0
+        ? { ok: true, message: `Alert pushed live to: ${okTargets.join(", ")}` }
+        : { ok: false, message: `Push failed: ${JSON.stringify(json.deliveries)}` };
+    } catch {
+      return {
+        ok: receiverConfig.browserPushEnabled,
+        message: "Local backend not running; browser notification fired only.",
+      };
+    }
+  };
 
   const [liveData, setLiveData] = useState<LiveSindhData | null>(null);
   const [liveLoading, setLiveLoading] = useState<boolean>(true);
@@ -64,26 +167,6 @@ export default function App() {
     void loadLive(false);
   }, []);
 
-  const updateReceiverConfig = (next: ReceiverConfig) => {
-    setReceiverConfig(next);
-    try {
-      localStorage.setItem(RECEIVER_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // Ignore storage errors
-    }
-  };
-
-  const fireBrowserNotification = (title: string, body: string) => {
-    if (
-      receiverConfig.browserPushEnabled &&
-      typeof window !== "undefined" &&
-      "Notification" in window &&
-      Notification.permission === "granted"
-    ) {
-      new Notification(title, { body });
-    }
-  };
-
   const [decisions, setDecisions] = useState<any[]>([...EVALUATION_SNAPSHOT.governance.tabletop_decisions]);
   const [auditEntries, setAuditEntries] = useState<any[]>([...EVALUATION_SNAPSHOT.governance.audit_log_entries]);
   const [alerts, setAlerts] = useState<any[]>([...EVALUATION_SNAPSHOT.governance.sample_multilingual_alerts]);
@@ -92,8 +175,8 @@ export default function App() {
 
   const chainVerified = !tamperSimulated;
   const chainMessage = tamperSimulated
-    ? "Tampering detected at Entry #1: hash mismatch invalidated the cryptographic ledger."
-    : `All ${auditEntries.length} records verified with SHA-256 hash chaining.`;
+    ? "Tampering detected at Entry #1: the cryptographic fingerprint does not match."
+    : `All ${auditEntries.length} records verified with SHA-256 digital locks.`;
 
   const hitlKpis = useMemo(() => {
     const total = decisions.length;
@@ -110,76 +193,6 @@ export default function App() {
     };
   }, [decisions, chainVerified]);
 
-  const handleSendTestAlert = async (): Promise<{ ok: boolean; message: string }> => {
-    fireBrowserNotification(
-      "Nigehbaan Test Flood Alert",
-      "Your device is connected to receive live Sindh flood warnings."
-    );
-    try {
-      const res = await fetch("/api/alerts/test", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ntfy_topic: receiverConfig.ntfyTopic || null,
-          webhook_url: receiverConfig.webhookUrl || null,
-          telegram_bot_token: receiverConfig.telegramBotToken || null,
-          telegram_chat_id: receiverConfig.telegramChatId || null,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        return { ok: false, message: json.detail || "Failed to send test alert." };
-      }
-      const okTargets = (json.deliveries || []).filter((d: any) => d.ok).map((d: any) => d.target);
-      if (okTargets.length > 0) {
-        return { ok: true, message: `Test alert delivered to: ${okTargets.join(", ")}.` };
-      }
-      return { ok: false, message: `Delivery failed: ${JSON.stringify(json.deliveries)}` };
-    } catch {
-      return {
-        ok: receiverConfig.browserPushEnabled,
-        message: receiverConfig.browserPushEnabled
-          ? "Browser notification sent. Start local FastAPI backend (uvicorn) for ntfy/Discord/Telegram delivery."
-          : "Local FastAPI backend is not running. Start uvicorn for ntfy/Discord/Telegram push, or enable browser popups.",
-      };
-    }
-  };
-
-  const handleDispatchAlertPacket = async (pkt: any): Promise<{ ok: boolean; message: string }> => {
-    fireBrowserNotification(`[PDMA-SINDH] ${pkt.warning_level}: ${pkt.uc_name}`, pkt.sms_english);
-    try {
-      const res = await fetch("/api/alerts/dispatch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          uc_name: pkt.uc_name,
-          district: pkt.district,
-          warning_level: pkt.warning_level,
-          verification_token: pkt.verification_token,
-          message: pkt.sms_english,
-          urdu_summary: pkt.sms_urdu,
-          ntfy_topic: receiverConfig.ntfyTopic || null,
-          webhook_url: receiverConfig.webhookUrl || null,
-          telegram_bot_token: receiverConfig.telegramBotToken || null,
-          telegram_chat_id: receiverConfig.telegramChatId || null,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        return { ok: false, message: json.detail || "Real-time push failed." };
-      }
-      const okTargets = (json.deliveries || []).filter((d: any) => d.ok).map((d: any) => d.target);
-      return okTargets.length > 0
-        ? { ok: true, message: `Alert dispatched to: ${okTargets.join(", ")}` }
-        : { ok: false, message: `Push failed: ${JSON.stringify(json.deliveries)}` };
-    } catch {
-      return {
-        ok: receiverConfig.browserPushEnabled,
-        message: "FastAPI backend not reachable locally; browser notification fired only.",
-      };
-    }
-  };
-
   const handleSubmitDecision = async (payload: {
     uc_id: string;
     uc_name: string;
@@ -194,14 +207,14 @@ export default function App() {
     if (role !== "PDMA_DUTY_OFFICER") {
       return {
         ok: false,
-        message: `Access denied: Role '${role}' is view-only. Switch Role to 'PDMA Officer (Can Approve)' to sign alerts.`,
+        message: `Access Blocked: Role '${role}' is view-only. Switch Role at top-right to 'PDMA Officer' to approve alerts.`,
       };
     }
     const cleanJust = payload.justification.trim();
     if (cleanJust.length < 20) {
       return {
         ok: false,
-        message: `Written reason must be at least 20 characters (currently ${cleanJust.length}).`,
+        message: `Please write a short reason (at least 20 characters; currently ${cleanJust.length}).`,
       };
     }
 
@@ -240,10 +253,10 @@ export default function App() {
         const pushedTargets = (body.realtime_dispatch?.deliveries || [])
           .filter((d: any) => d.ok)
           .map((d: any) => d.target);
-        const pushNote = pushedTargets.length ? ` · Dispatched to ${pushedTargets.join(", ")}` : "";
+        const pushNote = pushedTargets.length ? ` · Pushed live to ${pushedTargets.join(", ")}` : "";
         return {
           ok: true,
-          message: `Approved (${body.decision.decision_id}) · Code ${body.decision.verification_token}${pushNote}.`,
+          message: `Approved (${body.decision.decision_id}) & Urdu/Sindhi alert created (Code: ${body.decision.verification_token})${pushNote}.`,
         };
       }
     } catch {
@@ -321,7 +334,7 @@ export default function App() {
 
     return {
       ok: true,
-      message: `Approved (${decisionId}) · Urdu/Sindhi alert generated (Code: ${token}).`,
+      message: `Approved (${decisionId}) & Urdu/Sindhi alert generated (Code: ${token}).`,
     };
   };
 
@@ -349,7 +362,10 @@ export default function App() {
           const auditJson = await auditRes.json();
           setAuditEntries(auditJson.entries);
         }
-        return { ok: true, message: `Report ${body.ticket.ticket_id} saved to audit log.` };
+        return {
+          ok: true,
+          message: `Report ${body.ticket.ticket_id} saved to audit log.`,
+        };
       }
     } catch {
       // Static fallback below
@@ -385,87 +401,103 @@ export default function App() {
       },
       ...prev,
     ]);
-    return { ok: true, message: `Report ${ticketId} saved anonymously (Log #${seq}).` };
+    return {
+      ok: true,
+      message: `Report ${ticketId} saved anonymously (Log #${seq}).`,
+    };
   };
 
   return (
     <div>
-      <header className="topbar">
-        <div className="topbar-inner">
-          <div className="brand">
-            <div className="brand-kicker">
-              Sindh Provincial Hydrological &amp; Relief Operations · Dadu Pilot
-            </div>
-            <h1>
-              Nigehbaan
-              <span className="brand-sub">
-                Early Warning &amp; Equitable Relief Desk {liveData ? `(${liveData.window.current_date})` : ""}
+      {/* Top PMD-style Advisory Ticker */}
+      <div className="advisory-bar">
+        <div className="advisory-inner">
+          <div>
+            <span className="advisory-pill">Latest Advisory</span>
+            {liveData ? (
+              <span>
+                Sindh Live Watch ({liveData.window.current_date}): {liveData.summary.level3_count} Evacuate ·{" "}
+                {liveData.summary.level2_count} Watch · Peak Indus Flow {liveData.summary.max_discharge_m3s.toLocaleString()} m³/s
               </span>
-            </h1>
+            ) : (
+              <span>Connecting to live Sindh meteorological &amp; river discharge telemetry...</span>
+            )}
           </div>
-
-          <div className="controls-bar">
-            <select
-              className="header-select"
-              aria-label="Active User Role"
-              value={role}
-              onChange={(e) => setRole(e.target.value as Role)}
-            >
-              <option value="PDMA_DUTY_OFFICER">Role: PDMA Duty Officer</option>
-              <option value="GOVERNANCE_AUDITOR">Role: Independent Auditor</option>
-              <option value="COMMUNITY_VIEWER">Role: Community Viewer</option>
-            </select>
-
-            <button
-              type="button"
-              className="header-btn"
-              onClick={() => void loadLive(true)}
-              disabled={liveLoading}
-            >
-              {liveLoading ? "Updating..." : "Refresh Live Feed"}
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <div className="synoptic-strip">
-        <div className="synoptic-inner">
-          <span>
-            <strong>Advisory Scope:</strong> Decision-support system for Sindh; statutory public flood warnings remain solely with PMD, NDMA &amp; PDMA Sindh.
-          </span>
-          <div className="pmd-links">
-            <a href="https://weather.gov.pk/" target="_blank" rel="noreferrer">
-              PMD National Weather &amp; Warnings
-            </a>
-            <a href="https://ffd.pmd.gov.pk/" target="_blank" rel="noreferrer">
-              Flood Forecasting Division (FFD)
-            </a>
-            <a href="https://weather.gov.pk/" target="_blank" rel="noreferrer">
-              PMD Radar &amp; Satellite
+          <div>
+            Official Public Warnings:{" "}
+            <a className="advisory-link" href="https://weather.gov.pk/home/cap-alerts" target="_blank" rel="noreferrer">
+              PMD CAP Alerts ↗
+            </a>{" "}
+            ·{" "}
+            <a className="advisory-link" href="https://ffd.pmd.gov.pk/bulletin/bulletin" target="_blank" rel="noreferrer">
+              FFD Bulletins ↗
             </a>
           </div>
         </div>
       </div>
 
-      <nav className="nav-tabs">
-        <div className="nav-tabs-inner">
-          <button className={`tab-btn ${activeTab === "live" ? "active" : ""}`} onClick={() => setActiveTab("live")}>
-            Weather &amp; Flood Desk
-          </button>
-          <button className={`tab-btn ${activeTab === "relief" ? "active" : ""}`} onClick={() => setActiveTab("relief")}>
-            Relief &amp; Officer Sign-Off
-          </button>
-          <button className={`tab-btn ${activeTab === "alerts" ? "active" : ""}`} onClick={() => setActiveTab("alerts")}>
-            Alerts &amp; Community Help
-          </button>
-          <button className={`tab-btn ${activeTab === "safety" ? "active" : ""}`} onClick={() => setActiveTab("safety")}>
-            Audit &amp; Safety Log
-          </button>
-          <button className={`tab-btn ${activeTab === "benchmarks" ? "active" : ""}`} onClick={() => setActiveTab("benchmarks")}>
-            2022 &amp; 2025 Flood Proof
-          </button>
+      {/* White Institutional Header (inspired by weather.gov.pk) */}
+      <header className="site-header">
+        <div className="header-main">
+          <div className="brand-lockup">
+            <div className="brand-crest" aria-hidden="true">ن</div>
+            <div>
+              <h1 className="brand-title">
+                Nigehbaan
+                <span className="badge badge-green" style={{ fontSize: "0.7rem" }}>
+                  <span className="live-dot" />
+                  {liveData ? `LIVE · ${liveData.window.current_date}` : "SYNCING"}
+                </span>
+              </h1>
+              <p className="brand-sub">
+                Sindh Flood Early Warning &amp; Equitable Relief Support · Aligned with PMD &amp; PDMA Sindh
+              </p>
+            </div>
+          </div>
+
+          <div className="header-actions">
+            <select
+              className="role-select"
+              aria-label="Active User Role"
+              value={role}
+              onChange={(e) => setRole(e.target.value as Role)}
+            >
+              <option value="PDMA_DUTY_OFFICER">Role: PDMA Officer (Can Approve)</option>
+              <option value="GOVERNANCE_AUDITOR">Role: Auditor (View Only)</option>
+              <option value="COMMUNITY_VIEWER">Role: Public Viewer (View Only)</option>
+            </select>
+
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => void loadLive(true)}
+              disabled={liveLoading}
+            >
+              {liveLoading ? "Syncing..." : "↻ Sync Live"}
+            </button>
+          </div>
         </div>
-      </nav>
+
+        <nav className="nav-bar">
+          <div className="nav-inner">
+            <button className={`nav-link ${activeTab === "live" ? "active" : ""}`} onClick={() => setActiveTab("live")}>
+              Weather &amp; Floods
+            </button>
+            <button className={`nav-link ${activeTab === "relief" ? "active" : ""}`} onClick={() => setActiveTab("relief")}>
+              Relief &amp; Approval
+            </button>
+            <button className={`nav-link ${activeTab === "alerts" ? "active" : ""}`} onClick={() => setActiveTab("alerts")}>
+              Alerts &amp; Outreach
+            </button>
+            <button className={`nav-link ${activeTab === "safety" ? "active" : ""}`} onClick={() => setActiveTab("safety")}>
+              Safety &amp; Audit
+            </button>
+            <button className={`nav-link ${activeTab === "benchmarks" ? "active" : ""}`} onClick={() => setActiveTab("benchmarks")}>
+              2022 &amp; 2025 Archive
+            </button>
+          </div>
+        </nav>
+      </header>
 
       <main className="container">
         {activeTab === "live" && (
@@ -522,8 +554,30 @@ export default function App() {
         )}
       </main>
 
-      <footer className="footer">
-        Nigehbaan · Department of AI &amp; Data Science, FAST-NUCES Karachi · Sahifa Hashmi (25K-7610) &amp; Khadeejah Ashraf (25K-7606)
+      <footer className="site-footer">
+        <div className="footer-inner">
+          <div>
+            <h4>Nigehbaan Portal</h4>
+            <p style={{ margin: 0, color: "#94a3b8" }}>
+              Decision-support research prototype for Sindh flood early warning &amp; fair relief allocation. Official public evacuation orders remain solely with PMD, NDMA &amp; PDMA Sindh.
+            </p>
+          </div>
+          <div>
+            <h4>Official PMD Resources</h4>
+            <a href="https://weather.gov.pk/" target="_blank" rel="noreferrer">Pakistan Meteorological Department (PMD) ↗</a>
+            <a href="https://weather.gov.pk/regional/Sindh" target="_blank" rel="noreferrer">PMD Regional Weather — Sindh ↗</a>
+            <a href="https://ffd.pmd.gov.pk/bulletin/bulletin" target="_blank" rel="noreferrer">Flood Forecasting Division Bulletins ↗</a>
+            <a href="https://weather.gov.pk/home/cap-alerts" target="_blank" rel="noreferrer">PMD CAP Alerts Feed ↗</a>
+          </div>
+          <div>
+            <h4>Research Team</h4>
+            <p style={{ margin: 0, color: "#94a3b8" }}>
+              Department of AI &amp; Data Science, FAST-NUCES Karachi<br />
+              Sahifa Hashmi (25K-7610) &amp; Khadeejah Ashraf (25K-7606)<br />
+              Open-Source MIT Licence
+            </p>
+          </div>
+        </div>
       </footer>
     </div>
   );
