@@ -162,15 +162,14 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
 
   return (
     <>
-      <div className="card" style={{ borderColor: "#93c5fd", background: "linear-gradient(135deg, #f8fbff 0%, #ffffff 100%)" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem", marginBottom: "0.5rem" }}>
+      <div className="card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem", marginBottom: "0.6rem" }}>
           <div>
-            <h2 style={{ margin: 0, display: "flex", alignItems: "center" }}>
-              <span className="live-dot" />
-              Receive Real-Time Flood Alerts (Phone, Desktop, Discord &amp; Telegram)
+            <h2 style={{ margin: 0 }}>
+              Real-Time Alert Dispatch Channels
             </h2>
-            <p className="card-subtitle" style={{ marginBottom: 0, marginTop: "0.25rem" }}>
-              Connect your phone or computer in 10 seconds—no account required! Install the free <strong>ntfy</strong> app (Android/iOS) or open the live web feed link below, subscribe to your topic, and click <strong>Send Test Alert</strong>.
+            <p className="card-subtitle" style={{ marginBottom: 0, marginTop: "0.2rem" }}>
+              Connect a phone via the free <strong>ntfy</strong> app (Android/iOS), open the live topic URL, or add Discord/Telegram webhooks for instant push delivery.
             </p>
           </div>
           <button
@@ -178,7 +177,7 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
             className="btn btn-sm"
             onClick={() => setShowAdvancedChannels((v) => !v)}
           >
-            {showAdvancedChannels ? "Hide Discord / Telegram" : "+ Add Discord / Telegram"}
+            {showAdvancedChannels ? "Hide Discord / Telegram" : "Configure Discord / Telegram"}
           </button>
         </div>
 
@@ -191,15 +190,15 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
         <div className="form-grid" style={{ alignItems: "end" }}>
           <div className="field">
             <label>
-              1. Phone / Web Push Topic (ntfy.sh — Free, Instant){" "}
+              ntfy.sh Topic (Mobile / Browser Push){" "}
               {cleanTopic && (
                 <a
                   href={`https://ntfy.sh/${cleanTopic}`}
                   target="_blank"
                   rel="noreferrer"
-                  style={{ color: "#175cd3", fontWeight: 700, marginLeft: "0.35rem" }}
+                  style={{ color: "#0d3b2e", fontWeight: 700, marginLeft: "0.35rem" }}
                 >
-                  Open Live Feed ↗
+                  Open Live Feed
                 </a>
               )}
             </label>
@@ -211,19 +210,19 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
           </div>
 
           <div className="field">
-            <label>2. Desktop Popup Alerts</label>
+            <label>Desktop Notifications</label>
             <button
               type="button"
               className={`btn ${receiverConfig.browserPushEnabled ? "btn-primary" : ""}`}
               style={{ width: "100%" }}
               onClick={() => void handleEnableBrowserNotifications()}
             >
-              {receiverConfig.browserPushEnabled ? "✓ Browser Popups Active" : "🔔 Enable Browser Popups"}
+              {receiverConfig.browserPushEnabled ? "Desktop Alerts Active" : "Enable Desktop Alerts"}
             </button>
           </div>
 
           <div className="field">
-            <label>3. Auto-Send When Officer Approves</label>
+            <label>Auto-Send on Officer Approval</label>
             <button
               type="button"
               className={`btn ${receiverConfig.autoPushOnApprove ? "btn-primary" : ""}`}
@@ -235,12 +234,12 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
                 })
               }
             >
-              {receiverConfig.autoPushOnApprove ? "✓ Auto-Push ON" : "Auto-Push OFF"}
+              {receiverConfig.autoPushOnApprove ? "Auto-Push Enabled" : "Auto-Push Disabled"}
             </button>
           </div>
 
           <div className="field">
-            <label>4. Test Your Connection</label>
+            <label>Connection Test</label>
             <button
               type="button"
               className="btn btn-primary"
@@ -248,7 +247,7 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
               disabled={sending}
               onClick={() => void handleTestClick()}
             >
-              {sending ? "Sending..." : "📲 Send Test Alert Now"}
+              {sending ? "Sending..." : "Send Test Alert"}
             </button>
           </div>
         </div>
@@ -295,7 +294,7 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
           </div>
           {pkt && (
             <button type="button" className="btn btn-primary" disabled={sending} onClick={() => void handlePushPacket()}>
-              {sending ? "Pushing..." : "📡 Push Selected Alert Live"}
+              {sending ? "Sending..." : "Dispatch Selected Alert"}
             </button>
           )}
         </div>
@@ -317,7 +316,7 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
             <span>{voiceNote}</span>
             {isSpeaking && (
               <button type="button" className="btn btn-sm btn-danger" onClick={stopSpeaking}>
-                ■ Stop Audio
+                Stop Audio
               </button>
             )}
           </div>
@@ -339,10 +338,10 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
                   <strong style={{ fontSize: "0.8rem", color: "#52677a" }}>ENGLISH SMS</strong>
                   <div style={{ display: "flex", gap: "0.35rem" }}>
                     <button type="button" className="btn btn-sm" onClick={() => speakText(pkt.sms_english, "en")}>
-                      🔊 Listen
+                      Listen
                     </button>
                     <button type="button" className="btn btn-sm" onClick={() => void copyText("en", pkt.sms_english)}>
-                      {copiedKey === "en" ? "Copied ✓" : "Copy"}
+                      {copiedKey === "en" ? "Copied" : "Copy"}
                     </button>
                   </div>
                 </div>
@@ -355,7 +354,7 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <strong style={{ fontSize: "0.8rem", color: "#52677a" }}>URDU SMS (اردو پیغام)</strong>
                   <button type="button" className="btn btn-sm" onClick={() => void copyText("ur", pkt.sms_urdu)}>
-                    {copiedKey === "ur" ? "Copied ✓" : "Copy"}
+                    {copiedKey === "ur" ? "Copied" : "Copy"}
                   </button>
                 </div>
                 <div className="rtl-box">{pkt.sms_urdu}</div>
@@ -365,7 +364,7 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <strong style={{ fontSize: "0.8rem", color: "#52677a" }}>SINDHI SMS (سنڌي اطلاع)</strong>
                   <button type="button" className="btn btn-sm" onClick={() => void copyText("sd", pkt.sms_sindhi)}>
-                    {copiedKey === "sd" ? "Copied ✓" : "Copy"}
+                    {copiedKey === "sd" ? "Copied" : "Copy"}
                   </button>
                 </div>
                 <div className="rtl-box">{pkt.sms_sindhi}</div>
@@ -377,7 +376,7 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <strong style={{ fontSize: "0.8rem", color: "#52677a" }}>URDU VOICE CALL SCRIPT</strong>
                   <button type="button" className="btn btn-sm" onClick={() => speakText(pkt.voice_script_urdu, "ur")}>
-                    🔊 Listen
+                    Listen
                   </button>
                 </div>
                 <div className="rtl-box">{pkt.voice_script_urdu}</div>
@@ -387,7 +386,7 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <strong style={{ fontSize: "0.8rem", color: "#52677a" }}>SINDHI VOICE CALL SCRIPT</strong>
                   <button type="button" className="btn btn-sm" onClick={() => speakText(pkt.voice_script_sindhi, "sd")}>
-                    🔊 Listen
+                    Listen
                   </button>
                 </div>
                 <div className="rtl-box">{pkt.voice_script_sindhi}</div>

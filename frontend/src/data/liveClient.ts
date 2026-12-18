@@ -15,6 +15,10 @@ export interface LiveUcRow {
   current_date: string;
   current_rain_mm: number;
   rain_next_5d_mm: number;
+  temp_max_c?: number | null;
+  temp_min_c?: number | null;
+  wind_max_kmh?: number | null;
+  weather_condition?: string;
   current_soil_moisture: number;
   current_discharge_m3s: number;
   forecast_mean_5d_m3s: number;
@@ -30,6 +34,7 @@ export interface LiveUcRow {
 
 export interface LiveSindhData {
   source: string;
+  synoptic_bulletin?: string;
   via: "fastapi" | "browser-open-meteo";
   fetched_at_utc: string;
   window: {
@@ -248,10 +253,31 @@ function buildLiveReliefOptimization(rows: LiveUcRow[]) {
   };
 }
 
+const WMO_LABELS: Record<number, string> = {
+  0: "Clear sky",
+  1: "Mainly clear",
+  2: "Partly cloudy",
+  3: "Overcast",
+  45: "Fog / Haze",
+  48: "Depositing rime fog",
+  51: "Light drizzle",
+  53: "Moderate drizzle",
+  55: "Dense drizzle",
+  61: "Light rain",
+  63: "Moderate rain",
+  65: "Heavy rain",
+  80: "Rain showers",
+  81: "Moderate showers",
+  82: "Violent showers",
+  95: "Thunderstorm",
+  96: "Thunderstorm with hail",
+  99: "Severe thunderstorm",
+};
+
 async function fetchDirectFromOpenMeteo(): Promise<LiveSindhData> {
   const lats = UC_META.map((u) => u.lat.toFixed(4)).join(",");
   const lons = UC_META.map((u) => u.lon.toFixed(4)).join(",");
-  const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&daily=precipitation_sum&hourly=soil_moisture_0_to_7cm&past_days=14&forecast_days=6&timezone=Asia/Karachi`;
+  const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&daily=precipitation_sum,temperature_2m_max,temperature_2m_min,weather_code,wind_speed_10m_max&hourly=soil_moisture_0_to_7cm&past_days=14&forecast_days=6&timezone=Asia/Karachi`;
   const floodUrl = `https://flood-api.open-meteo.com/v1/flood?latitude=${lats}&longitude=${lons}&daily=river_discharge,river_discharge_mean,river_discharge_max,river_discharge_min&past_days=14&forecast_days=6`;
 
   const [wRes, fRes] = await Promise.all([fetch(weatherUrl), fetch(floodUrl)]);
@@ -316,6 +342,11 @@ async function fetchDirectFromOpenMeteo(): Promise<LiveSindhData> {
 
     const curRain = precip[todayIdx] ?? 0;
     const rain5d = precip.slice(todayIdx, todayIdx + 5).reduce((a, b) => a + b, 0);
+    const tmax = wDaily.temperature_2m_max?.[todayIdx] != null ? Number(Number(wDaily.temperature_2m_max[todayIdx]).toFixed(1)) : null;
+    const tmin = wDaily.temperature_2m_min?.[todayIdx] != null ? Number(Number(wDaily.temperature_2m_min[todayIdx]).toFixed(1)) : null;
+    const wind = wDaily.wind_speed_10m_max?.[todayIdx] != null ? Number(Number(wDaily.wind_speed_10m_max[todayIdx]).toFixed(1)) : null;
+    const wmo = wDaily.weather_code?.[todayIdx];
+    const cond = wmo != null ? WMO_LABELS[Number(wmo)] || "Fair" : "Fair / Dry";
     const curSoil = series[todayIdx]?.soil_moisture ?? 0.25;
     const curQ = series[todayIdx]?.true_m3s ?? 0;
     const next5 = series.slice(todayIdx, todayIdx + 5);
@@ -348,6 +379,10 @@ async function fetchDirectFromOpenMeteo(): Promise<LiveSindhData> {
       current_date: dates[todayIdx],
       current_rain_mm: Number(curRain.toFixed(2)),
       rain_next_5d_mm: Number(rain5d.toFixed(2)),
+      temp_max_c: tmax,
+      temp_min_c: tmin,
+      wind_max_kmh: wind,
+      weather_condition: cond,
       current_soil_moisture: Number(curSoil.toFixed(4)),
       current_discharge_m3s: Number(curQ.toFixed(2)),
       forecast_mean_5d_m3s: Number(meanQ5d.toFixed(2)),
@@ -362,8 +397,19 @@ async function fetchDirectFromOpenMeteo(): Promise<LiveSindhData> {
     };
   });
 
+  const lvl3Cnt = rows.filter((r) => r.alert_level === "LEVEL-3 EVACUATE").length;
+  const lvl2Cnt = rows.filter((r) => r.alert_level === "LEVEL-2 WATCH").length;
+  const maxR5d = Math.max(...rows.map((r) => r.rain_next_5d_mm));
+  const synopticBulletin =
+    lvl3Cnt > 0
+      ? `Flood Emergency Advisory: ${lvl3Cnt} union council(s) exceed critical discharge/rainfall thresholds; PDMA duty-officer sign-off required before public warning dispatch.`
+      : lvl2Cnt > 0 || maxR5d >= 20
+        ? `Pre-Alert Watch: Elevated river flow or approaching rainfall (up to ${maxR5d.toFixed(1)} mm over 5 days) detected across ${lvl2Cnt} union council(s) in Sindh.`
+        : "Normal Outlook: Dry continental air prevails across Sindh with negligible 5-day rainfall forecast and no active river flood warnings.";
+
   return {
     source: "Open-Meteo Weather Forecast API + Open-Meteo Global Flood API (GloFAS v4)",
+    synoptic_bulletin: synopticBulletin,
     via: "browser-open-meteo",
     fetched_at_utc: new Date().toISOString(),
     window: {

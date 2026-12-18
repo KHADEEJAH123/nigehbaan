@@ -179,7 +179,7 @@ export const ReliefHitlPanel: React.FC<Props> = ({
               <span>{feedback.message}</span>
               {feedback.ok && (
                 <button type="button" className="btn btn-sm btn-primary" onClick={onJumpToAlerts}>
-                  Hear / Copy Alert →
+                  Open Generated Alert
                 </button>
               )}
             </div>
@@ -246,7 +246,7 @@ export const ReliefHitlPanel: React.FC<Props> = ({
 
             <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
               <button type="submit" className="btn btn-primary">
-                ✓ Approve &amp; Create Live Alert
+                Approve &amp; Issue Verified Alert
               </button>
               <button
                 type="button"
@@ -267,22 +267,22 @@ export const ReliefHitlPanel: React.FC<Props> = ({
         </p>
 
         <div className="toolbar-row">
-          <div className="filter-pills">
-            <button type="button" className="filter-pill" onClick={() => applyPreset(40, 25, 35)}>
-              Balanced (Default: 40/25/35)
+          <div className="filter-tabs">
+            <button type="button" className="filter-tab" onClick={() => applyPreset(40, 25, 35)}>
+              Balanced (40 / 25 / 35)
             </button>
-            <button type="button" className="filter-pill" onClick={() => applyPreset(55, 20, 25)}>
-              Flood Danger-First (55/20/25)
+            <button type="button" className="filter-tab" onClick={() => applyPreset(55, 20, 25)}>
+              Flood Hazard-First (55 / 20 / 25)
             </button>
-            <button type="button" className="filter-pill" onClick={() => applyPreset(30, 15, 55)}>
-              Poverty/Equity-First (30/15/55)
+            <button type="button" className="filter-tab" onClick={() => applyPreset(30, 15, 55)}>
+              Equity-First (30 / 15 / 55)
             </button>
-            <button type="button" className="filter-pill" onClick={() => applyPreset(35, 45, 20)}>
-              City Population-Heavy (35/45/20)
+            <button type="button" className="filter-tab" onClick={() => applyPreset(35, 45, 20)}>
+              Population-Heavy (35 / 45 / 20)
             </button>
           </div>
           <span className={`badge ${q12InTop5 >= 4 ? "badge-green" : "badge-red"}`}>
-            Poorest Areas (Q1–Q2) in Top 5: {q12InTop5} / 5
+            Q1–Q2 Vulnerable Areas in Top 5: {q12InTop5} / 5
           </span>
         </div>
 

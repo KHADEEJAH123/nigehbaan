@@ -65,8 +65,8 @@ export const TrustSafetyPanel: React.FC<Props> = ({
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Activity Log Integrity</div>
-          <div className="kpi-value" style={{ color: chainVerified ? "#146c43" : "#b42318" }}>
-            {chainVerified ? "Protected ✓" : "Tamper Alert!"}
+          <div className="kpi-value" style={{ color: chainVerified ? "#135e3d" : "#a61b1b" }}>
+            {chainVerified ? "Verified" : "Tamper Alert"}
           </div>
           <div className="kpi-sub">{auditEntries.length} locked entries</div>
         </div>
@@ -108,7 +108,7 @@ export const TrustSafetyPanel: React.FC<Props> = ({
           </form>
           {telemetryResult && (
             <div className={`alert-box ${telemetryResult.ok ? "alert-success" : "alert-error"}`}>
-              <strong>{telemetryResult.ok ? "ACCEPTED ✓" : "BLOCKED BY FIREWALL ✗"}:</strong> {telemetryResult.msg}
+              <strong>{telemetryResult.ok ? "ACCEPTED" : "BLOCKED BY FIREWALL"}:</strong> {telemetryResult.msg}
             </div>
           )}
         </div>
@@ -135,7 +135,7 @@ export const TrustSafetyPanel: React.FC<Props> = ({
                     </td>
                     <td>
                       <span className={`badge ${r.blocked ? "badge-green" : "badge-red"}`}>
-                        {r.blocked ? "BLOCKED ✓" : "FAILED"}
+                        {r.blocked ? "BLOCKED" : "FAILED"}
                       </span>
                     </td>
                   </tr>
@@ -168,7 +168,7 @@ export const TrustSafetyPanel: React.FC<Props> = ({
         </div>
 
         <div className={`alert-box ${chainVerified ? "alert-success" : "alert-error"}`}>
-          <strong>Log Status: {chainVerified ? "VERIFIED ✓" : "TAMPERING DETECTED ✗"}</strong> — {chainMessage}
+          <strong>Log Status: {chainVerified ? "VERIFIED" : "TAMPERING DETECTED"}</strong> — {chainMessage}
         </div>
 
         <div className="table-wrap">
