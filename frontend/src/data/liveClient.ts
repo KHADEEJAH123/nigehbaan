@@ -450,15 +450,19 @@ async function fetchDirectFromOpenMeteo(): Promise<LiveSindhData> {
   };
 }
 
-export async function fetchLiveSindhData(refresh = false): Promise<LiveSindhData> {
+export async function fetchLiveSindhData(refresh = false, apiBase = ""): Promise<LiveSindhData> {
+  const base = apiBase.replace(/\/+$/, "");
   try {
-    const res = await fetch(`/api/live/sindh${refresh ? "?refresh=true" : ""}`);
+    const res = await fetch(`${base}/api/live/sindh${refresh ? "?refresh=true" : ""}`);
     if (res.ok) {
-      const json = await res.json();
-      return { ...json, via: "fastapi" };
+      const contentType = res.headers.get("content-type") || "";
+      if (contentType.includes("application/json")) {
+        const json = await res.json();
+        return { ...json, via: "fastapi" };
+      }
     }
   } catch {
-    // FastAPI backend not running locally (e.g. static GitHub Pages) -> fallback to direct CORS Open-Meteo
+    // Static GitHub Pages without hosted backend -> fallback to direct CORS Open-Meteo
   }
   return fetchDirectFromOpenMeteo();
 }

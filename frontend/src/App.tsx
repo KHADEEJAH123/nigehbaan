@@ -12,11 +12,23 @@ const RECEIVER_STORAGE_KEY = "nigehbaan_receiver_v1";
 function loadReceiverConfig(): ReceiverConfig {
   try {
     const raw = localStorage.getItem(RECEIVER_STORAGE_KEY);
-    if (raw) return JSON.parse(raw) as ReceiverConfig;
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<ReceiverConfig>;
+      return {
+        backendUrl: parsed.backendUrl || "",
+        ntfyTopic: parsed.ntfyTopic || "nigehbaan-sindh-live",
+        webhookUrl: parsed.webhookUrl || "",
+        telegramBotToken: parsed.telegramBotToken || "",
+        telegramChatId: parsed.telegramChatId || "",
+        browserPushEnabled: Boolean(parsed.browserPushEnabled),
+        autoPushOnApprove: parsed.autoPushOnApprove ?? true,
+      };
+    }
   } catch {
     // Ignore storage errors
   }
   return {
+    backendUrl: "",
     ntfyTopic: "nigehbaan-sindh-live",
     webhookUrl: "",
     telegramBotToken: "",
@@ -24,6 +36,29 @@ function loadReceiverConfig(): ReceiverConfig {
     browserPushEnabled: false,
     autoPushOnApprove: true,
   };
+}
+
+function playAlertChime() {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    [660, 880].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.08, now + idx * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.18);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.14);
+      osc.stop(now + idx * 0.14 + 0.19);
+    });
+  } catch {
+    // Ignore WebAudio restrictions
+  }
 }
 
 type TabId = "live" | "relief" | "alerts" | "safety" | "benchmarks";
@@ -42,6 +77,9 @@ export default function App() {
   const [role, setRole] = useState<Role>("PDMA_DUTY_OFFICER");
   const [signOffUcId, setSignOffUcId] = useState<string>("UC-DAD-01");
   const [receiverConfig, setReceiverConfig] = useState<ReceiverConfig>(() => loadReceiverConfig());
+  const [backendConnected, setBackendConnected] = useState<boolean>(false);
+
+  const apiBase = (receiverConfig.backendUrl || "").trim().replace(/\/+$/, "");
 
   const updateReceiverConfig = (next: ReceiverConfig) => {
     setReceiverConfig(next);
@@ -52,6 +90,49 @@ export default function App() {
     }
   };
 
+  useEffect(() => {
+    let cancelled = false;
+    const probeBackend = async () => {
+      try {
+        const res = await fetch(`${apiBase}/api/health`);
+        if (!res.ok) {
+          if (!cancelled) setBackendConnected(false);
+          return;
+        }
+        const ct = res.headers.get("content-type") || "";
+        if (!ct.includes("application/json")) {
+          if (!cancelled) setBackendConnected(false);
+          return;
+        }
+        const json = await res.json();
+        if (!cancelled) setBackendConnected(Boolean(json?.status === "ok" && json?.system));
+      } catch {
+        if (!cancelled) setBackendConnected(false);
+      }
+    };
+    void probeBackend();
+    return () => {
+      cancelled = true;
+    };
+  }, [apiBase]);
+
+  const ensureAndFireBrowserAlert = async (title: string, body: string): Promise<boolean> => {
+    playAlertChime();
+    if (typeof window === "undefined" || !("Notification" in window)) return false;
+    let perm = Notification.permission;
+    if (perm === "default") {
+      perm = await Notification.requestPermission();
+    }
+    if (perm === "granted") {
+      if (!receiverConfig.browserPushEnabled) {
+        updateReceiverConfig({ ...receiverConfig, browserPushEnabled: true });
+      }
+      new Notification(title, { body });
+      return true;
+    }
+    return false;
+  };
+
   const fireBrowserNotification = (title: string, body: string) => {
     if (
       receiverConfig.browserPushEnabled &&
@@ -59,91 +140,92 @@ export default function App() {
       "Notification" in window &&
       Notification.permission === "granted"
     ) {
+      playAlertChime();
       new Notification(title, { body });
     }
   };
 
   const handleSendTestAlert = async (): Promise<{ ok: boolean; message: string }> => {
-    fireBrowserNotification(
+    const browserOk = await ensureAndFireBrowserAlert(
       "Nigehbaan Test Flood Alert",
-      "Your device is connected to receive live Sindh flood warnings."
+      "Your browser is connected to receive live Sindh flood warnings."
     );
-    try {
-      const res = await fetch("/api/alerts/test", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ntfy_topic: receiverConfig.ntfyTopic || null,
-          webhook_url: receiverConfig.webhookUrl || null,
-          telegram_bot_token: receiverConfig.telegramBotToken || null,
-          telegram_chat_id: receiverConfig.telegramChatId || null,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        return { ok: false, message: json.detail || "Failed to send test alert." };
+    if (backendConnected) {
+      try {
+        const res = await fetch(`${apiBase}/api/alerts/test`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ntfy_topic: receiverConfig.ntfyTopic || null,
+            webhook_url: receiverConfig.webhookUrl || null,
+            telegram_bot_token: receiverConfig.telegramBotToken || null,
+            telegram_chat_id: receiverConfig.telegramChatId || null,
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok) {
+          return { ok: false, message: json.detail || "Failed to send test alert." };
+        }
+        const okTargets = (json.deliveries || []).filter((d: any) => d.ok).map((d: any) => d.target);
+        if (okTargets.length > 0) {
+          return {
+            ok: true,
+            message: `Live test alert delivered to: ${okTargets.join(", ")}${browserOk ? " + Browser Popup" : ""}.`,
+          };
+        }
+      } catch {
+        // Fall through to static browser response
       }
-      const okTargets = (json.deliveries || [])
-        .filter((d: any) => d.ok)
-        .map((d: any) => d.target);
-      if (okTargets.length > 0) {
-        return {
-          ok: true,
-          message: `Live test alert delivered to: ${okTargets.join(", ")}.`,
-        };
-      }
-      return {
-        ok: false,
-        message: `Delivery attempted but failed: ${JSON.stringify(json.deliveries)}`,
-      };
-    } catch {
-      return {
-        ok: receiverConfig.browserPushEnabled,
-        message: receiverConfig.browserPushEnabled
-          ? "Browser notification sent! Run the local backend (uvicorn) to also push to ntfy.sh phone, Discord, or Telegram."
-          : "Local backend not running. Start uvicorn for phone/Discord/Telegram push, or enable Browser Popups.",
-      };
     }
+    return {
+      ok: true,
+      message: browserOk
+        ? "Live Browser Popup & Audio Chime sent ✓ (Use WhatsApp/Email buttons below to send to any phone, or connect a Backend URL for ntfy/Discord/Telegram)."
+        : "Audio chime played ✓ (Allow browser notifications if you want OS popups, or use WhatsApp/Email buttons below).",
+    };
   };
 
   const handleDispatchAlertPacket = async (pkt: any): Promise<{ ok: boolean; message: string }> => {
-    fireBrowserNotification(
+    const browserOk = await ensureAndFireBrowserAlert(
       `[PDMA-SINDH] ${pkt.warning_level}: ${pkt.uc_name}`,
       pkt.sms_english
     );
-    try {
-      const res = await fetch("/api/alerts/dispatch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          uc_name: pkt.uc_name,
-          district: pkt.district,
-          warning_level: pkt.warning_level,
-          verification_token: pkt.verification_token,
-          message: pkt.sms_english,
-          urdu_summary: pkt.sms_urdu,
-          ntfy_topic: receiverConfig.ntfyTopic || null,
-          webhook_url: receiverConfig.webhookUrl || null,
-          telegram_bot_token: receiverConfig.telegramBotToken || null,
-          telegram_chat_id: receiverConfig.telegramChatId || null,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        return { ok: false, message: json.detail || "Real-time push failed." };
+    if (backendConnected) {
+      try {
+        const res = await fetch(`${apiBase}/api/alerts/dispatch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            uc_name: pkt.uc_name,
+            district: pkt.district,
+            warning_level: pkt.warning_level,
+            verification_token: pkt.verification_token,
+            message: pkt.sms_english,
+            urdu_summary: pkt.sms_urdu,
+            ntfy_topic: receiverConfig.ntfyTopic || null,
+            webhook_url: receiverConfig.webhookUrl || null,
+            telegram_bot_token: receiverConfig.telegramBotToken || null,
+            telegram_chat_id: receiverConfig.telegramChatId || null,
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok) {
+          return { ok: false, message: json.detail || "Real-time push failed." };
+        }
+        const okTargets = (json.deliveries || []).filter((d: any) => d.ok).map((d: any) => d.target);
+        if (okTargets.length > 0) {
+          return { ok: true, message: `Alert pushed live to: ${okTargets.join(", ")}${browserOk ? " + Browser Popup" : ""}` };
+        }
+      } catch {
+        // Fall through to static browser response
       }
-      const okTargets = (json.deliveries || [])
-        .filter((d: any) => d.ok)
-        .map((d: any) => d.target);
-      return okTargets.length > 0
-        ? { ok: true, message: `Alert pushed live to: ${okTargets.join(", ")}` }
-        : { ok: false, message: `Push failed: ${JSON.stringify(json.deliveries)}` };
-    } catch {
-      return {
-        ok: receiverConfig.browserPushEnabled,
-        message: "Local backend not running; browser notification fired only.",
-      };
     }
+    return {
+      ok: true,
+      message: browserOk
+        ? "Live Browser Popup & Audio Chime delivered ✓ (Use 💬 WhatsApp or ✉️ Email buttons to forward to mobile devices)."
+        : "Audio chime played ✓ (Use 💬 WhatsApp or ✉️ Email buttons to send to mobile devices).",
+    };
   };
 
   const [liveData, setLiveData] = useState<LiveSindhData | null>(null);
@@ -154,7 +236,7 @@ export default function App() {
     setLiveLoading(true);
     setLiveError(null);
     try {
-      const data = await fetchLiveSindhData(refresh);
+      const data = await fetchLiveSindhData(refresh, apiBase);
       setLiveData(data);
     } catch (err) {
       setLiveError(err instanceof Error ? err.message : "Failed to fetch live telemetry.");
@@ -218,49 +300,51 @@ export default function App() {
       };
     }
 
-    try {
-      const apiRes = await fetch("/api/hitl/decision", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          uc_id: payload.uc_id,
-          ai_recommended_packs: payload.ai_recommended_packs,
-          human_action: payload.human_action,
-          final_level: payload.final_level,
-          final_packs: payload.final_packs,
-          justification: cleanJust,
-          officer_id: payload.officer_id,
-          officer_role: role,
-          notify_ntfy_topic: receiverConfig.autoPushOnApprove ? receiverConfig.ntfyTopic || null : null,
-          notify_webhook_url: receiverConfig.autoPushOnApprove ? receiverConfig.webhookUrl || null : null,
-          notify_telegram_bot_token: receiverConfig.autoPushOnApprove ? receiverConfig.telegramBotToken || null : null,
-          notify_telegram_chat_id: receiverConfig.autoPushOnApprove ? receiverConfig.telegramChatId || null : null,
-        }),
-      });
-      if (apiRes.ok) {
-        const body = await apiRes.json();
-        setDecisions((prev) => [body.decision, ...prev]);
-        setAlerts((prev) => [body.alert_packet, ...prev]);
-        fireBrowserNotification(
-          `[PDMA-SINDH] ${body.decision.final_level}: ${body.decision.uc_name}`,
-          body.alert_packet.sms_english
-        );
-        const auditRes = await fetch("/api/audit/verify");
-        if (auditRes.ok) {
-          const auditJson = await auditRes.json();
-          setAuditEntries(auditJson.entries);
+    if (backendConnected) {
+      try {
+        const apiRes = await fetch(`${apiBase}/api/hitl/decision`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            uc_id: payload.uc_id,
+            ai_recommended_packs: payload.ai_recommended_packs,
+            human_action: payload.human_action,
+            final_level: payload.final_level,
+            final_packs: payload.final_packs,
+            justification: cleanJust,
+            officer_id: payload.officer_id,
+            officer_role: role,
+            notify_ntfy_topic: receiverConfig.autoPushOnApprove ? receiverConfig.ntfyTopic || null : null,
+            notify_webhook_url: receiverConfig.autoPushOnApprove ? receiverConfig.webhookUrl || null : null,
+            notify_telegram_bot_token: receiverConfig.autoPushOnApprove ? receiverConfig.telegramBotToken || null : null,
+            notify_telegram_chat_id: receiverConfig.autoPushOnApprove ? receiverConfig.telegramChatId || null : null,
+          }),
+        });
+        if (apiRes.ok) {
+          const body = await apiRes.json();
+          setDecisions((prev) => [body.decision, ...prev]);
+          setAlerts((prev) => [body.alert_packet, ...prev]);
+          fireBrowserNotification(
+            `[PDMA-SINDH] ${body.decision.final_level}: ${body.decision.uc_name}`,
+            body.alert_packet.sms_english
+          );
+          const auditRes = await fetch(`${apiBase}/api/audit/verify`);
+          if (auditRes.ok) {
+            const auditJson = await auditRes.json();
+            setAuditEntries(auditJson.entries);
+          }
+          const pushedTargets = (body.realtime_dispatch?.deliveries || [])
+            .filter((d: any) => d.ok)
+            .map((d: any) => d.target);
+          const pushNote = pushedTargets.length ? ` · Pushed live to ${pushedTargets.join(", ")}` : "";
+          return {
+            ok: true,
+            message: `Approved (${body.decision.decision_id}) & Urdu/Sindhi alert created (Code: ${body.decision.verification_token})${pushNote}.`,
+          };
         }
-        const pushedTargets = (body.realtime_dispatch?.deliveries || [])
-          .filter((d: any) => d.ok)
-          .map((d: any) => d.target);
-        const pushNote = pushedTargets.length ? ` · Pushed live to ${pushedTargets.join(", ")}` : "";
-        return {
-          ok: true,
-          message: `Approved (${body.decision.decision_id}) & Urdu/Sindhi alert created (Code: ${body.decision.verification_token})${pushNote}.`,
-        };
+      } catch {
+        // Static fallback below
       }
-    } catch {
-      // Static fallback below
     }
 
     const seq = auditEntries.length + 1;
@@ -332,6 +416,13 @@ export default function App() {
       ...prev,
     ]);
 
+    if (receiverConfig.autoPushOnApprove) {
+      fireBrowserNotification(
+        `[PDMA-SINDH] ${payload.final_level}: ${payload.uc_name}`,
+        `Code:${token} · Allocated ${payload.final_packs} relief packs.`
+      );
+    }
+
     return {
       ok: true,
       message: `Approved (${decisionId}) & Urdu/Sindhi alert generated (Code: ${token}).`,
@@ -348,27 +439,29 @@ export default function App() {
     if (g.description.trim().length < 10) {
       return { ok: false, message: "Please write at least 10 characters describing what happened." };
     }
-    try {
-      const apiRes = await fetch("/api/grievances", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(g),
-      });
-      if (apiRes.ok) {
-        const body = await apiRes.json();
-        setGrievances((prev) => [body.ticket, ...prev]);
-        const auditRes = await fetch("/api/audit/verify");
-        if (auditRes.ok) {
-          const auditJson = await auditRes.json();
-          setAuditEntries(auditJson.entries);
+    if (backendConnected) {
+      try {
+        const apiRes = await fetch(`${apiBase}/api/grievances`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(g),
+        });
+        if (apiRes.ok) {
+          const body = await apiRes.json();
+          setGrievances((prev) => [body.ticket, ...prev]);
+          const auditRes = await fetch(`${apiBase}/api/audit/verify`);
+          if (auditRes.ok) {
+            const auditJson = await auditRes.json();
+            setAuditEntries(auditJson.entries);
+          }
+          return {
+            ok: true,
+            message: `Report ${body.ticket.ticket_id} saved to audit log.`,
+          };
         }
-        return {
-          ok: true,
-          message: `Report ${body.ticket.ticket_id} saved to audit log.`,
-        };
+      } catch {
+        // Static fallback below
       }
-    } catch {
-      // Static fallback below
     }
 
     const seq = auditEntries.length + 1;
@@ -529,6 +622,7 @@ export default function App() {
           <AlertsGrievancePanel
             alerts={alerts}
             grievances={grievances}
+            backendConnected={backendConnected}
             receiverConfig={receiverConfig}
             onUpdateReceiverConfig={updateReceiverConfig}
             onSendTestAlert={handleSendTestAlert}

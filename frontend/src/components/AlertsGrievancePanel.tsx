@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 
 export interface ReceiverConfig {
+  backendUrl: string;
   ntfyTopic: string;
   webhookUrl: string;
   telegramBotToken: string;
@@ -12,6 +13,7 @@ export interface ReceiverConfig {
 interface Props {
   alerts: any[];
   grievances: any[];
+  backendConnected: boolean;
   receiverConfig: ReceiverConfig;
   onUpdateReceiverConfig: (next: ReceiverConfig) => void;
   onSendTestAlert: () => Promise<{ ok: boolean; message: string }>;
@@ -28,6 +30,7 @@ interface Props {
 export const AlertsGrievancePanel: React.FC<Props> = ({
   alerts,
   grievances,
+  backendConnected,
   receiverConfig,
   onUpdateReceiverConfig,
   onSendTestAlert,
@@ -165,12 +168,23 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
       <div className="card" style={{ borderColor: "#93c5fd", background: "linear-gradient(135deg, #f8fbff 0%, #ffffff 100%)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem", marginBottom: "0.5rem" }}>
           <div>
-            <h2 style={{ margin: 0, display: "flex", alignItems: "center" }}>
+            <h2 style={{ margin: 0, display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
               <span className="live-dot" />
-              Receive Real-Time Flood Alerts (Phone, Desktop, Discord &amp; Telegram)
+              Receive Real-Time Flood Alerts
+              <span className={`badge ${backendConnected ? "badge-green" : "badge-blue"}`}>
+                {backendConnected ? "Backend Connected (All Channels)" : "Static Web Mode (Browser, WhatsApp & Email Ready)"}
+              </span>
             </h2>
-            <p className="card-subtitle" style={{ marginBottom: 0, marginTop: "0.25rem" }}>
-              Connect your phone or computer in 10 seconds—no account required! Install the free <strong>ntfy</strong> app (Android/iOS) or open the live web feed link below, subscribe to your topic, and click <strong>Send Test Alert</strong>.
+            <p className="card-subtitle" style={{ marginBottom: 0, marginTop: "0.3rem" }}>
+              {backendConnected ? (
+                <>
+                  Backend API is connected—alerts push directly to <strong>ntfy.sh</strong>, <strong>Discord/Slack</strong>, <strong>Telegram</strong>, and <strong>Browser Popups</strong>.
+                </>
+              ) : (
+                <>
+                  GitHub Pages hosts a static frontend (no Python server), so <strong>Browser Popups + Audio Chime</strong> and <strong>1-Click WhatsApp / Email</strong> work directly here. To also push to ntfy/Discord/Telegram, connect a hosted backend URL (e.g. Render) under <em>+ Server &amp; Webhook Channels</em>.
+                </>
+              )}
             </p>
           </div>
           <button
@@ -178,7 +192,7 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
             className="btn btn-sm"
             onClick={() => setShowAdvancedChannels((v) => !v)}
           >
-            {showAdvancedChannels ? "Hide Discord / Telegram" : "+ Add Discord / Telegram"}
+            {showAdvancedChannels ? "Hide Server / Webhook Channels" : "+ Server & Webhook Channels"}
           </button>
         </div>
 
@@ -190,28 +204,7 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
 
         <div className="form-grid" style={{ alignItems: "end" }}>
           <div className="field">
-            <label>
-              1. Phone / Web Push Topic (ntfy.sh — Free, Instant){" "}
-              {cleanTopic && (
-                <a
-                  href={`https://ntfy.sh/${cleanTopic}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ color: "#175cd3", fontWeight: 700, marginLeft: "0.35rem" }}
-                >
-                  Open Live Feed ↗
-                </a>
-              )}
-            </label>
-            <input
-              placeholder="e.g. nigehbaan-sindh-live"
-              value={receiverConfig.ntfyTopic}
-              onChange={(e) => onUpdateReceiverConfig({ ...receiverConfig, ntfyTopic: e.target.value })}
-            />
-          </div>
-
-          <div className="field">
-            <label>2. Desktop Popup Alerts</label>
+            <label>1. Desktop / Mobile Browser Popups</label>
             <button
               type="button"
               className={`btn ${receiverConfig.browserPushEnabled ? "btn-primary" : ""}`}
@@ -223,7 +216,7 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
           </div>
 
           <div className="field">
-            <label>3. Auto-Send When Officer Approves</label>
+            <label>2. Auto-Alert When Officer Approves</label>
             <button
               type="button"
               className={`btn ${receiverConfig.autoPushOnApprove ? "btn-primary" : ""}`}
@@ -235,12 +228,12 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
                 })
               }
             >
-              {receiverConfig.autoPushOnApprove ? "✓ Auto-Push ON" : "Auto-Push OFF"}
+              {receiverConfig.autoPushOnApprove ? "✓ Auto-Notify ON" : "Auto-Notify OFF"}
             </button>
           </div>
 
           <div className="field">
-            <label>4. Test Your Connection</label>
+            <label>3. Test Live Alert Now</label>
             <button
               type="button"
               className="btn btn-primary"
@@ -256,7 +249,36 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
         {showAdvancedChannels && (
           <div className="form-grid" style={{ marginTop: "0.5rem", paddingTop: "0.75rem", borderTop: "1px solid #d9e2ec" }}>
             <div className="field">
-              <label>Discord / Slack Webhook URL (Optional)</label>
+              <label>Backend API URL (Optional — e.g. Render URL or http://127.0.0.1:8000)</label>
+              <input
+                type="url"
+                placeholder="https://nigehbaan-api.onrender.com"
+                value={receiverConfig.backendUrl}
+                onChange={(e) => onUpdateReceiverConfig({ ...receiverConfig, backendUrl: e.target.value })}
+              />
+            </div>
+            <div className="field">
+              <label>
+                ntfy.sh Topic (Requires Backend){" "}
+                {cleanTopic && (
+                  <a
+                    href={`https://ntfy.sh/${cleanTopic}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ color: "#175cd3", fontWeight: 700, marginLeft: "0.35rem" }}
+                  >
+                    Open Feed ↗
+                  </a>
+                )}
+              </label>
+              <input
+                placeholder="e.g. nigehbaan-sindh-live"
+                value={receiverConfig.ntfyTopic}
+                onChange={(e) => onUpdateReceiverConfig({ ...receiverConfig, ntfyTopic: e.target.value })}
+              />
+            </div>
+            <div className="field">
+              <label>Discord / Slack Webhook URL (Requires Backend)</label>
               <input
                 type="url"
                 placeholder="https://discord.com/api/webhooks/..."
@@ -265,7 +287,7 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
               />
             </div>
             <div className="field">
-              <label>Telegram Bot Token (Optional)</label>
+              <label>Telegram Bot Token (Requires Backend)</label>
               <input
                 type="password"
                 placeholder="123456:ABC-DEF..."
@@ -274,7 +296,7 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
               />
             </div>
             <div className="field">
-              <label>Telegram Chat ID (Optional)</label>
+              <label>Telegram Chat ID (Requires Backend)</label>
               <input
                 placeholder="e.g. -1001234567890"
                 value={receiverConfig.telegramChatId}
@@ -290,13 +312,31 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
           <div>
             <h2 style={{ margin: 0 }}>Urdu, Sindhi &amp; English Alerts (Reaching Everyone Safely)</h2>
             <p className="card-subtitle" style={{ marginTop: "0.25rem" }}>
-              Select an alert below to copy, listen, or push it live to your connected phone/Discord/Telegram.
+              Select an alert below to copy, listen, send via WhatsApp/Email, or push live.
             </p>
           </div>
           {pkt && (
-            <button type="button" className="btn btn-primary" disabled={sending} onClick={() => void handlePushPacket()}>
-              {sending ? "Pushing..." : "📡 Push Selected Alert Live"}
-            </button>
+            <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
+              <a
+                className="btn btn-sm"
+                href={`https://wa.me/?text=${encodeURIComponent(`${pkt.sms_english}\n\n${pkt.sms_urdu}`)}`}
+                target="_blank"
+                rel="noreferrer"
+                style={{ textDecoration: "none" }}
+              >
+                💬 WhatsApp Alert ↗
+              </a>
+              <a
+                className="btn btn-sm"
+                href={`mailto:?subject=${encodeURIComponent(`[Nigehbaan] ${pkt.warning_level}: ${pkt.uc_name} (${pkt.district})`)}&body=${encodeURIComponent(`${pkt.sms_english}\n\n${pkt.sms_urdu}\n\n${pkt.sms_sindhi}`)}`}
+                style={{ textDecoration: "none" }}
+              >
+                ✉️ Email Alert
+              </a>
+              <button type="button" className="btn btn-primary btn-sm" disabled={sending} onClick={() => void handlePushPacket()}>
+                {sending ? "Sending..." : "📡 Send Live Popup / Push"}
+              </button>
+            </div>
           )}
         </div>
 
