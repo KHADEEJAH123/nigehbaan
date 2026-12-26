@@ -7,11 +7,13 @@ or reordering any historical entry immediately invalidates verify_chain().
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import hmac
 import json
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 GENESIS_HASH = "0" * 64
@@ -36,9 +38,33 @@ class AuditEntry:
 class TamperEvidentAuditLog:
     """Append-only SHA-256 hash-chained & HMAC-SHA256 signed audit log."""
 
-    def __init__(self, signing_secret: str = "nigehbaan-pdma-sindh-audit-key-v1") -> None:
+    def __init__(
+        self,
+        signing_secret: str = "nigehbaan-pdma-sindh-audit-key-v1",
+        storage_path: Path | str | None = None,
+    ) -> None:
         self._secret = signing_secret.encode("utf-8")
         self._entries: list[AuditEntry] = []
+        self.storage_path: Path | None = Path(storage_path) if storage_path else None
+        if self.storage_path is not None and self.storage_path.exists():
+            self._load_existing()
+
+    def _load_existing(self) -> None:
+        if self.storage_path is None:
+            return
+        for raw_line in self.storage_path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            obj = json.loads(line)
+            self._entries.append(AuditEntry(**obj))
+
+    def _persist_entry(self, entry: AuditEntry) -> None:
+        if self.storage_path is None:
+            return
+        self.storage_path.parent.mkdir(parents=True, exist_ok=True)
+        with self.storage_path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(entry.to_dict(), ensure_ascii=False) + "\n")
 
     @staticmethod
     def _canonical_json(obj: dict[str, Any]) -> str:
@@ -78,8 +104,9 @@ class TamperEvidentAuditLog:
         seq = len(self._entries) + 1
         timestamp_utc = datetime.now(timezone.utc).isoformat()
         prev_hash = self._entries[-1].entry_hash if self._entries else GENESIS_HASH
+        frozen_payload = copy.deepcopy(payload)
         entry_hash = self._compute_hash(
-            seq, timestamp_utc, event_type, actor_id, actor_role, payload, prev_hash
+            seq, timestamp_utc, event_type, actor_id, actor_role, frozen_payload, prev_hash
         )
         sig = self._sign(entry_hash)
         entry = AuditEntry(
@@ -88,12 +115,13 @@ class TamperEvidentAuditLog:
             event_type=event_type,
             actor_id=actor_id,
             actor_role=actor_role,
-            payload=payload,
+            payload=frozen_payload,
             prev_hash=prev_hash,
             entry_hash=entry_hash,
             hmac_signature=sig,
         )
         self._entries.append(entry)
+        self._persist_entry(entry)
         return entry
 
     def verify_chain(self) -> tuple[bool, str]:
@@ -123,6 +151,52 @@ class TamperEvidentAuditLog:
 
     def list_entries(self) -> list[dict[str, Any]]:
         return [e.to_dict() for e in self._entries]
+
+    def search_entries(self, query: str = "", event_type: str = "") -> list[dict[str, Any]]:
+        q = (query or "").strip().lower()
+        ev = (event_type or "").strip().upper()
+        results: list[dict[str, Any]] = []
+        for entry in self._entries:
+            if ev and ev != "ALL" and entry.event_type.upper() != ev:
+                continue
+            if q:
+                haystack = " ".join(
+                    [
+                        str(entry.seq),
+                        entry.event_type,
+                        entry.actor_id,
+                        entry.actor_role,
+                        entry.entry_hash,
+                        json.dumps(entry.payload, ensure_ascii=False),
+                    ]
+                ).lower()
+                if q not in haystack:
+                    continue
+            results.append(entry.to_dict())
+        return results
+
+    def find_by_trace(self, identifier: str) -> list[dict[str, Any]]:
+        needle = (identifier or "").strip().lower()
+        if not needle:
+            return []
+        matched: list[dict[str, Any]] = []
+        for entry in self._entries:
+            p = entry.payload
+            candidates = [
+                str(entry.seq),
+                entry.entry_hash,
+                str(p.get("trace_id", "")),
+                str(p.get("decision_id", "")),
+                str(p.get("uc_id", "")),
+                str(p.get("ticket_id", "")),
+                str(p.get("verification_token", "")),
+            ]
+            if any(needle == c.lower() or (len(needle) >= 4 and needle in c.lower()) for c in candidates):
+                matched.append(entry.to_dict())
+        return matched
+
+    def __bool__(self) -> bool:
+        return True
 
     def __len__(self) -> int:
         return len(self._entries)

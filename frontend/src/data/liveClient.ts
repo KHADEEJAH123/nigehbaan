@@ -43,6 +43,10 @@ export interface LiveUcRow {
   exposure_index: number;
   vulnerability_index: number;
   alert_level: string;
+  ai_model_id?: string;
+  ai_flood_prob?: number;
+  ai_flood_extent_pct?: number;
+  ai_risk_tier?: string;
   offline_cascade_required: boolean;
   telemetry_valid: boolean;
 }
@@ -60,10 +64,43 @@ export function describeWeatherCode(code: number): { label: string; icon: string
   return { label: "Fair Weather", icon: "🌤️" };
 }
 
+export interface LiveBarrageRow {
+  id: string;
+  name: string;
+  district: string;
+  lat: number;
+  lon: number;
+  date: string;
+  discharge_m3s: number;
+  discharge_cusecs: number;
+  forecast_min_5d_m3s: number;
+  forecast_max_5d_m3s: number;
+  temp_c: number;
+  humidity_pct: number;
+  rain_now_mm: number;
+  rain_5d_mm: number;
+  status: string;
+  trend?: string;
+  observed_at_pkt?: string;
+  data_kind?: string;
+  source: string;
+  source_url?: string;
+}
+
 export interface LiveSindhData {
   source: string;
   via: "fastapi" | "browser-open-meteo";
   fetched_at_utc: string;
+  active_live_model?: {
+    model_id: string;
+    model_name: string;
+    model_version: string;
+    artifact_sha256: string;
+    composite_score: number;
+    accuracy: number;
+    fnr: number;
+    cache_file: string;
+  };
   window: {
     start_date: string;
     current_date: string;
@@ -76,6 +113,7 @@ export interface LiveSindhData {
     status: string;
     retrain_required: boolean;
   };
+  barrages?: LiveBarrageRow[];
   summary: {
     uc_count: number;
     level3_count: number;
@@ -280,6 +318,39 @@ function buildLiveReliefOptimization(rows: LiveUcRow[]) {
   };
 }
 
+function computeLivePsiDrift(rows: LiveUcRow[]): {
+  psi: number;
+  status: string;
+  retrain_required: boolean;
+} {
+  // Calibrated monsoon baseline bin proportions across 5-day rain (mm): [0-5, 5-25, 25-60, 60-120, 120+]
+  const baselineProps = [0.32, 0.24, 0.20, 0.14, 0.10];
+  const counts = [0, 0, 0, 0, 0];
+  rows.forEach((r) => {
+    const mm = Number.isFinite(r.rain_next_5d_mm) ? r.rain_next_5d_mm : 0;
+    if (mm < 5) counts[0] += 1;
+    else if (mm < 25) counts[1] += 1;
+    else if (mm < 60) counts[2] += 1;
+    else if (mm < 120) counts[3] += 1;
+    else counts[4] += 1;
+  });
+  const total = Math.max(1, rows.length);
+  const eps = 1e-3;
+  const psi = baselineProps.reduce((sum, p, i) => {
+    const q = Math.max(eps, counts[i] / total);
+    const base = Math.max(eps, p);
+    return sum + (q - base) * Math.log(q / base);
+  }, 0);
+  const rounded = Number(Math.min(2.5, Math.max(0, psi)).toFixed(4));
+  const status =
+    rounded >= 0.2 ? "RETRAIN_TRIGGERED" : rounded >= 0.1 ? "WATCH" : "STABLE";
+  return {
+    psi: rounded,
+    status,
+    retrain_required: rounded >= 0.2,
+  };
+}
+
 async function fetchDirectFromOpenMeteo(): Promise<LiveSindhData> {
   const lats = UC_META.map((u) => u.lat.toFixed(4)).join(",");
   const lons = UC_META.map((u) => u.lon.toFixed(4)).join(",");
@@ -295,9 +366,16 @@ async function fetchDirectFromOpenMeteo(): Promise<LiveSindhData> {
   const wItems = Array.isArray(wJson) ? wJson : [wJson];
   const fItems = Array.isArray(fJson) ? fJson : [fJson];
 
+  const INDUS_LOW_FLOOD_M3S = 5663.4; // Official PMD FFD Indus Low-Flood threshold (200,000 cusecs)
+  const isIndusUc = (u: (typeof UC_META)[number]) =>
+    u.district === "Sukkur" ||
+    u.district === "Hyderabad" ||
+    /indus|manchar|kotri/i.test(u.uc_name);
+
   const todayIdx = Math.min(14, (wItems[0]?.daily?.time?.length || 1) - 1);
   const hydrographs: Record<string, HydroPoint[]> = {};
   const rows: LiveUcRow[] = UC_META.map((uc, i) => {
+    const effThreshold = isIndusUc(uc) ? INDUS_LOW_FLOOD_M3S : uc.flood_threshold_m3s;
     const wDaily = wItems[i].daily;
     const wHourly = wItems[i].hourly || {};
     const fDaily = fItems[i].daily;
@@ -345,8 +423,8 @@ async function fetchDirectFromOpenMeteo(): Promise<LiveSindhData> {
         lo90_m3s: Number(Math.max(0, min).toFixed(2)),
         hi90_m3s: Number(Math.max(0, max).toFixed(2)),
         glofas_m3s: Number(obs.toFixed(2)),
-        threshold_m3s: uc.flood_threshold_m3s,
-        alert_issued: mean >= 0.87 * uc.flood_threshold_m3s ? 1 : 0,
+        threshold_m3s: effThreshold,
+        alert_issued: mean >= 0.87 * effThreshold ? 1 : 0,
         precipitation_mm: Number((precip[idx] ?? 0).toFixed(2)),
         soil_moisture: sm,
       };
@@ -360,7 +438,7 @@ async function fetchDirectFromOpenMeteo(): Promise<LiveSindhData> {
     const next5 = series.slice(todayIdx, todayIdx + 5);
     const meanQ5d = Math.max(...next5.map((p) => p.pred_m3s), 0);
     const peakQ5d = Math.max(...next5.map((p) => p.hi90_m3s), 0);
-    const ratio = peakQ5d / Math.max(1, uc.flood_threshold_m3s);
+    const ratio = peakQ5d / Math.max(1, effThreshold);
     const rainNorm = Math.min(1, Math.max(0, rain5d / 150));
     const hazardIdx = Number(Math.min(1, Math.max(0, Math.max(ratio, 0.75 * rainNorm + 0.15 * curSoil))).toFixed(4));
     const struct = STRUCTURAL_LOOKUP.get(uc.uc_id) || { vulnerability_index: 0.5, exposure_index: 0.5 };
@@ -398,7 +476,7 @@ async function fetchDirectFromOpenMeteo(): Promise<LiveSindhData> {
       gauge_density: uc.gauge_density,
       wealth_quintile: uc.wealth_quintile,
       population: uc.population,
-      flood_threshold_m3s: uc.flood_threshold_m3s,
+      flood_threshold_m3s: effThreshold,
       current_date: dates[todayIdx],
       current_temp_c: Number(Number(curW.temperature_2m ?? tMax[todayIdx] ?? 22).toFixed(1)),
       current_humidity_pct: Math.round(Number(curW.relative_humidity_2m ?? 50)),
@@ -436,6 +514,7 @@ async function fetchDirectFromOpenMeteo(): Promise<LiveSindhData> {
       past_days: 14,
       forecast_days: 6,
     },
+    drift_vs_monsoon_baseline: computeLivePsiDrift(rows),
     summary: {
       uc_count: rows.length,
       level3_count: rows.filter((r) => r.alert_level === "LEVEL-3 EVACUATE").length,

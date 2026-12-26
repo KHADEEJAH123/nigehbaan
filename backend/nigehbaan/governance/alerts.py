@@ -6,6 +6,7 @@ and Risk R10 (Community Contestability & Grievance Redress).
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -133,6 +134,29 @@ class CommunityGrievance:
         return asdict(self)
 
 
+_PHONE_RE = re.compile(r"(?:\+?92[\s\-]?|0)?3\d{2}[\s\-]?\d{7}\b|\b\d{10,13}\b")
+_CNIC_RE = re.compile(r"\b\d{5}[-\s]?\d{7}[-\s]?\d\b")
+_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_PII_PHRASE_RE = re.compile(
+    r"\b(my\s+phone|my\s+number|phone\s*no|mobile\s*no|call\s+me|whatsapp\s+me|my\s+cnic|cnic\s*no|house\s*no|street\s*no|mera\s+number|mera\s+phone)\b",
+    re.IGNORECASE,
+)
+
+
+def detect_pii_in_text(text: str) -> list[str]:
+    """Detect phone numbers, CNICs, emails, or personal contact phrases in citizen text."""
+    found: list[str] = []
+    if _CNIC_RE.search(text):
+        found.append("CNIC / National ID")
+    if _PHONE_RE.search(text):
+        found.append("Phone / Mobile Number")
+    if _EMAIL_RE.search(text):
+        found.append("Email Address")
+    if _PII_PHRASE_RE.search(text):
+        found.append("Personal Contact / Home Address")
+    return found
+
+
 class GrievanceChannel:
     """Community redress & contestability ledger tied directly into the audit log."""
 
@@ -152,6 +176,23 @@ class GrievanceChannel:
         cleaned = (description or "").strip()
         if len(cleaned) < 10:
             raise ValueError("Grievance description must be at least 10 characters.")
+        pii_found = detect_pii_in_text(cleaned)
+        if pii_found:
+            self.audit_log.append(
+                event_type="GRIEVANCE_PII_BLOCKED",
+                actor_id="COMMUNITY_CHANNEL_ANON",
+                actor_role="COMMUNITY_MEMBER",
+                payload={
+                    "uc_id": uc_id,
+                    "district": district,
+                    "pii_types_detected": pii_found,
+                    "reason": "Citizen privacy safeguard rejected personal contact/ID before storage.",
+                },
+            )
+            raise ValueError(
+                f"Privacy Guardrail Blocked: Personal information detected ({', '.join(pii_found)}). "
+                "Do NOT include phone numbers, CNIC, email, or home addresses — keep your report 100% anonymous."
+            )
         ticket_id = f"GRV-{len(self._tickets) + 1:04d}"
         entry = self.audit_log.append(
             event_type="COMMUNITY_GRIEVANCE_LOGGED",

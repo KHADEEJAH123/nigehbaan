@@ -393,28 +393,7 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
 
         {pkt && governanceMode === "UNGOVERNED" && (
           <div className="alert-box alert-error" style={{ marginBottom: "0.85rem" }}>
-            <strong>Without Governance (Layer 5 OFF — Unverified English-Only Alert):</strong> No <span className="mono">PDMA-SINDH-VERIFIED</span> sender ID, no HMAC verification code, no Urdu/Sindhi text, no Voice IVR, and no LHW/Mosque cascade — excluding{" "}
-            <strong>{(100 - pkt.female_phone_coverage_pct).toFixed(0)}%</strong> of local women without smartphones!
-            <div style={{ marginTop: "0.45rem", background: "#fff", border: "1px solid #fca5a5", borderRadius: "6px", padding: "0.5rem", fontSize: "0.81rem", color: "#7f1d1d" }}>
-              <em>[UNVERIFIED SMS — No Token] Flood alert for {pkt.uc_name}. Evacuate immediately.</em>
-            </div>
-          </div>
-        )}
-
-        {pkt && governanceMode === "COMPARE" && (
-          <div className="compare-split" style={{ marginBottom: "0.95rem" }}>
-            <div className="compare-box-ungov">
-              <div className="compare-box-label red">✗ Without Governance (Exposed / Exclusive)</div>
-              <div style={{ fontSize: "0.8rem" }}>
-                Unverified SMS (spoofing risk RT-01) · English only · No Voice/LHW/Mosque · Only <strong>{pkt.female_phone_coverage_pct}%</strong> women phone reach.
-              </div>
-            </div>
-            <div className="compare-box-gov">
-              <div className="compare-box-label green">✓ With Governance (Verified &amp; Inclusive)</div>
-              <div style={{ fontSize: "0.8rem" }}>
-                <span className="mono">{pkt.sender_id}</span> + HMAC <span className="mono">{pkt.verification_token}</span> · English + Urdu + Sindhi + Voice IVR + LHW &amp; Mosque cascade · <strong>100% community reach</strong>.
-              </div>
-            </div>
+            <strong>Ungoverned Preview:</strong> Unverified English-only SMS (no token, no Urdu/Sindhi, no LHW/Mosque) — leaves <strong>{(100 - pkt.female_phone_coverage_pct).toFixed(0)}%</strong> of women without phones unreached.
           </div>
         )}
 

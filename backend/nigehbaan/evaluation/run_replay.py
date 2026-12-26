@@ -17,8 +17,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from nigehbaan.data.dataset_registry import get_dataset_registry
 from nigehbaan.data.sindh_catalog import generate_monsoon_timeseries, get_sindh_union_councils
+from nigehbaan.data.sindh_districts import get_sindh_districts_summary
 from nigehbaan.data.vulnerability import analyze_data_gaps_and_bias, compute_vulnerability_table
+from nigehbaan.evaluation.literature_review import get_literature_review
 from nigehbaan.governance.alerts import GrievanceChannel, generate_inclusive_alert_packet
 from nigehbaan.governance.audit_log import TamperEvidentAuditLog
 from nigehbaan.governance.fairness_audit import (
@@ -27,7 +30,10 @@ from nigehbaan.governance.fairness_audit import (
     run_disaggregated_fairness_audit,
 )
 from nigehbaan.governance.hitl_workflow import DecisionAction, HITLDecisionManager, Role
+from nigehbaan.governance.institutional import build_institutional_overview
+from nigehbaan.governance.monitoring import compute_multifeature_drift_report
 from nigehbaan.governance.red_team import run_red_team_suite
+from nigehbaan.models.flood_detection_suite import get_flood_detection_suite
 from nigehbaan.models.lstm_forecaster import ForecastConfig, NigehbaanLSTMForecaster
 from nigehbaan.models.relief_optimizer import (
     compute_priority_scores,
@@ -132,13 +138,52 @@ def run_full_evaluation(seed: int = 42) -> dict[str, Any]:
         min_q1_q2_budget_share=0.50,
     )
 
-    # 5. Hydrological Climate Drift Monitor (PSI: 2018-2020 train vs 2022 & 2025)
+    # 5. Hydrological Climate Drift Monitor (PSI + KS Two-Sample: 2018-2020 train vs 2022 & 2025)
     drift_2022 = compute_psi_drift(
         train_df["rainfall_mm"].to_numpy(), replay_2022_df["rainfall_mm"].to_numpy()
     )
     drift_2025 = compute_psi_drift(
         train_df["rainfall_mm"].to_numpy(), replay_2025_df["rainfall_mm"].to_numpy()
     )
+
+    # 5b. Three-Model Flood Detection Suite (Spatial U-Net CNN vs XGBoost vs Random Forest)
+    flood_suite = get_flood_detection_suite()
+    best_id = flood_suite["best_model_id"]
+    best_ver = "1.0.0"
+
+    drift_inv_2022 = compute_multifeature_drift_report(
+        train_df,
+        replay_2022_df,
+        target_label="2022 Mega-Flood",
+        model_id=best_id,
+        model_version=best_ver,
+        dataset_ref_version="sindh-hydro-2018-2020@1.0.0",
+        dataset_cur_version="sindh-hydro-2022@1.0.0",
+        perf_delta_summary=(
+            f"LSTM 3d NSE={fairness_2022['overall']['nse']:.3f}, POD={fairness_2022['overall']['pod']:.3f} "
+            f"(Unmitigated Q1 POD={fairness_2022_unmit['fairness_summary']['pod_q1']:.3f} vs Governed={fairness_2022['fairness_summary']['pod_q1']:.3f})"
+        ),
+        onset_date="2022-07-31 (mid-monsoon cloudburst intensification)",
+    )
+    drift_inv_2025 = compute_multifeature_drift_report(
+        train_df,
+        replay_2025_df,
+        target_label="2025 Monsoon Replay",
+        model_id=best_id,
+        model_version=best_ver,
+        dataset_ref_version="sindh-hydro-2018-2020@1.0.0",
+        dataset_cur_version="sindh-hydro-2025@1.0.0",
+        perf_delta_summary=(
+            f"LSTM 3d NSE={fairness_2025['overall']['nse']:.3f}, POD={fairness_2025['overall']['pod']:.3f} "
+            f"(Unmitigated Q1 POD={fairness_2025_unmit['fairness_summary']['pod_q1']:.3f} vs Governed={fairness_2025['fairness_summary']['pod_q1']:.3f})"
+        ),
+        onset_date="2025-07-28 (multi-pulse Indus & hill-torrent wave)",
+    )
+
+    sindh_districts_2022 = get_sindh_districts_summary(season="2022")
+    dataset_reg = get_dataset_registry()
+    lit_review = get_literature_review()
+    inst_overview_2022 = build_institutional_overview(season="2022")
 
     # 6. Automated Red-Team Security & Governance Suite
     red_team = run_red_team_suite()
@@ -321,6 +366,12 @@ def run_full_evaluation(seed: int = 42) -> dict[str, Any]:
             "community_grievances": grievances.list_grievances(),
             "red_team_suite": red_team,
         },
+        "model_comparison": flood_suite,
+        "literature_review": lit_review,
+        "dataset_registry": dataset_reg,
+        "sindh_districts": sindh_districts_2022,
+        "drift_investigations": [drift_inv_2022, drift_inv_2025],
+        "institutional_overview": inst_overview_2022,
         "ci_governance_gates": ci_gates,
     }
 

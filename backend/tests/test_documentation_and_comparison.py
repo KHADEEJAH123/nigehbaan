@@ -84,3 +84,57 @@ def test_api_governance_comparison_and_forms_endpoints() -> None:
     body_forms = r_forms.json()
     assert len(body_forms["dataset_form"]["sections"]) == 9
     assert len(body_forms["model_forms"]["models"]) == 3
+
+
+def test_audit_log_jsonl_persistence_and_search(tmp_path) -> None:
+    from nigehbaan.governance.audit_log import TamperEvidentAuditLog
+
+    log_file = tmp_path / "audit_ledger.jsonl"
+    log1 = TamperEvidentAuditLog(storage_path=log_file)
+    log1.append("HITL_DECISION_SIGNED", "PDMA-DO-01", "PDMA_DUTY_OFFICER", {"uc_id": "UC-DAD-01", "decision_id": "DEC-0001"})
+    log1.append("COMMUNITY_GRIEVANCE_LOGGED", "ANON", "COMMUNITY_MEMBER", {"uc_id": "UC-QSK-02", "ticket_id": "GRV-0001"})
+    assert log_file.exists()
+
+    log2 = TamperEvidentAuditLog(storage_path=log_file)
+    assert len(log2) == 2
+    ok, _ = log2.verify_chain()
+    assert ok is True
+    assert len(log2.search_entries(query="UC-DAD-01")) == 1
+    assert len(log2.search_entries(event_type="COMMUNITY_GRIEVANCE_LOGGED")) == 1
+    assert len(log2.find_by_trace("DEC-0001")) == 1
+
+
+def test_api_audit_logs_and_trace_endpoint() -> None:
+    client = TestClient(app)
+
+    submit = client.post(
+        "/api/hitl/decision",
+        json={
+            "uc_id": "UC-DAD-01",
+            "ai_recommended_packs": 2400,
+            "human_action": "APPROVE",
+            "final_level": "LEVEL-3 EVACUATE",
+            "final_packs": 2400,
+            "justification": "Traceability verification test with DDMA Johi focal person confirmation.",
+            "officer_id": "PDMA-TRACE-TEST",
+            "officer_role": "PDMA_DUTY_OFFICER",
+        },
+    )
+    assert submit.status_code == 200
+    dec = submit.json()["decision"]
+    assert dec["trace_id"].startswith("TRC-UC-DAD-01-")
+
+    r_logs = client.get("/api/audit/logs", params={"q": dec["decision_id"]})
+    assert r_logs.status_code == 200
+    logs_body = r_logs.json()
+    assert logs_body["verified"] is True
+    assert len(logs_body["manifests"]["dataset"]["sha256"]) == 64
+    assert len(logs_body["manifests"]["models"]["lstm"]["sha256"]) == 64
+    assert logs_body["matched_count"] >= 1
+
+    r_trace = client.get(f"/api/audit/trace/{dec['trace_id']}")
+    assert r_trace.status_code == 200
+    trace_body = r_trace.json()
+    assert trace_body["traceback"] is not None
+    assert trace_body["traceback"]["dataset_point"]["uc_id"] == "UC-DAD-01"
+    assert trace_body["traceback"]["hitl_decision"]["decision_id"] == dec["decision_id"]

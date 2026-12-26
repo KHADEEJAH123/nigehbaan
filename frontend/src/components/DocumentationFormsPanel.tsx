@@ -33,6 +33,12 @@ export const DocumentationFormsPanel: React.FC<Props> = ({ initialFormType = "da
   const [search, setSearch] = useState<string>("");
   const [editMode, setEditMode] = useState<boolean>(false);
   const [saveNote, setSaveNote] = useState<string | null>(null);
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
+    "ds-sec-1": true,
+    "m-sec-1": true,
+    "s-sec-1": true,
+    "r-sec-1": true,
+  });
 
   const [datasetForm, setDatasetForm] = useState<DatasetGovernanceForm>(() =>
     loadStored(DS_STORAGE_KEY, DEFAULT_DATASET_GOVERNANCE_FORM)
@@ -41,7 +47,6 @@ export const DocumentationFormsPanel: React.FC<Props> = ({ initialFormType = "da
     loadStored(MODEL_STORAGE_KEY, DEFAULT_MODEL_DOCUMENTATION_FORMS)
   );
 
-  // New Change Log entry inputs
   const [newVer, setNewVer] = useState("1.2");
   const [newChange, setNewChange] = useState("");
   const [newApprovedBy, setNewApprovedBy] = useState("Khadeejah Ashraf");
@@ -73,13 +78,26 @@ export const DocumentationFormsPanel: React.FC<Props> = ({ initialFormType = "da
 
   const totalFields = activeSections.reduce((acc, s) => acc + s.fields.length, 0);
   const visibleFields = filteredSections.reduce((acc, s) => acc + s.fields.length, 0);
+  const allOpen = filteredSections.length > 0 && filteredSections.every((s) => Boolean(openSections[s.id]));
+
+  const toggleSection = (id: string) => {
+    setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const setAllSectionsOpen = (val: boolean) => {
+    const next: Record<string, boolean> = { ...openSections };
+    activeSections.forEach((s) => {
+      next[s.id] = val;
+    });
+    setOpenSections(next);
+  };
 
   const persistDataset = (next: DatasetGovernanceForm) => {
     setDatasetForm(next);
     try {
       localStorage.setItem(DS_STORAGE_KEY, JSON.stringify(next));
-      setSaveNote("Saved locally ✓");
-      setTimeout(() => setSaveNote(null), 1600);
+      setSaveNote("Saved ✓");
+      setTimeout(() => setSaveNote(null), 1500);
     } catch {
       // ignore storage errors
     }
@@ -89,8 +107,8 @@ export const DocumentationFormsPanel: React.FC<Props> = ({ initialFormType = "da
     setModelBundle(next);
     try {
       localStorage.setItem(MODEL_STORAGE_KEY, JSON.stringify(next));
-      setSaveNote("Saved locally ✓");
-      setTimeout(() => setSaveNote(null), 1600);
+      setSaveNote("Saved ✓");
+      setTimeout(() => setSaveNote(null), 1500);
     } catch {
       // ignore storage errors
     }
@@ -215,8 +233,8 @@ export const DocumentationFormsPanel: React.FC<Props> = ({ initialFormType = "da
       try { localStorage.removeItem(MODEL_STORAGE_KEY); } catch { /* ignore */ }
       setModelBundle(structuredClone(DEFAULT_MODEL_DOCUMENTATION_FORMS));
     }
-    setSaveNote("Reset to verified defaults");
-    setTimeout(() => setSaveNote(null), 1800);
+    setSaveNote("Reset");
+    setTimeout(() => setSaveNote(null), 1500);
   };
 
   const handleDownloadJson = () => {
@@ -237,77 +255,53 @@ export const DocumentationFormsPanel: React.FC<Props> = ({ initialFormType = "da
 
   return (
     <>
-      {/* Toolbar (hidden when printing) */}
       <div className="card no-print">
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "0.75rem" }}>
-          <div>
-            <h2 style={{ margin: 0 }}>Official EU GPAI &amp; AI 5010 Documentation Forms</h2>
-            <p className="card-subtitle" style={{ marginBottom: 0 }}>
-              Both uploaded compliance templates are embedded interactively below — filter by disclosure audience, edit &amp; sign off, export Markdown/JSON, or print directly to PDF.
-            </p>
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
-            <button
-              type="button"
-              className={`btn btn-sm ${editMode ? "btn-primary" : ""}`}
-              onClick={() => setEditMode((v) => !v)}
-            >
-              {editMode ? "✓ Editing ON (Auto-Saved)" : "✎ Edit Fields"}
-            </button>
-            <button type="button" className="btn btn-sm" onClick={handleDownloadMd}>Download .md</button>
-            <button type="button" className="btn btn-sm" onClick={handleDownloadJson}>Download .json</button>
-            <button type="button" className="btn btn-sm btn-primary" onClick={() => window.print()}>
-              Print / Save PDF
-            </button>
-            <button type="button" className="btn btn-sm" onClick={resetFormDefaults}>Reset</button>
-          </div>
-        </div>
-
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.65rem", marginTop: "0.85rem", alignItems: "center", justifyContent: "space-between" }}>
           <div className="filter-pills">
             <button
               type="button"
               className={`filter-pill ${formType === "dataset" ? "active" : ""}`}
               onClick={() => { setFormType("dataset"); setAudienceFilter("ALL"); }}
             >
-              1. Dataset Governance Form (9 Sections · AI 5010)
+              Dataset Form (AI 5010 · 9 Sections)
             </button>
             <button
               type="button"
               className={`filter-pill ${formType === "model" ? "active" : ""}`}
               onClick={() => { setFormType("model"); setAudienceFilter("ALL"); }}
             >
-              2. Model Documentation Form (8 Sections · EU Measure 1.1)
+              Model Form (EU Measure 1.1 · 8 Sections)
             </button>
           </div>
 
-          {saveNote && <span className="badge badge-green">{saveNote}</span>}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", alignItems: "center" }}>
+            {saveNote && <span className="badge badge-green">{saveNote}</span>}
+            <button type="button" className={`btn btn-sm ${editMode ? "btn-primary" : ""}`} onClick={() => setEditMode((v) => !v)}>
+              {editMode ? "✓ Done Editing" : "✎ Edit"}
+            </button>
+            <button type="button" className="btn btn-sm" onClick={handleDownloadMd}>.md</button>
+            <button type="button" className="btn btn-sm" onClick={handleDownloadJson}>.json</button>
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => window.print()}>Print / PDF</button>
+            <button type="button" className="btn btn-sm" onClick={resetFormDefaults}>Reset</button>
+          </div>
         </div>
 
-        {formType === "model" && (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem", marginTop: "0.65rem", alignItems: "center" }}>
-            <span style={{ fontSize: "0.78rem", fontWeight: 700, color: "#475569" }}>Select Model:</span>
-            {modelBundle.models.map((m) => (
-              <button
-                key={m.model_key}
-                type="button"
-                className={`filter-pill ${modelKey === m.model_key ? "active" : ""}`}
-                onClick={() => setModelKey(m.model_key)}
-              >
-                {m.model_title}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.65rem", marginTop: "0.75rem", alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem", marginTop: "0.75rem", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem", alignItems: "center" }}>
-            <span style={{ fontSize: "0.77rem", fontWeight: 700, color: "#475569", marginRight: "0.2rem" }}>Audience Filter:</span>
-            <button
-              type="button"
-              className={`filter-pill ${audienceFilter === "ALL" ? "active" : ""}`}
-              onClick={() => setAudienceFilter("ALL")}
-            >
+            {formType === "model" && (
+              <select
+                className="role-select"
+                value={modelKey}
+                onChange={(e) => setModelKey(e.target.value)}
+                aria-label="Select model"
+                style={{ marginRight: "0.4rem" }}
+              >
+                {modelBundle.models.map((m) => (
+                  <option key={m.model_key} value={m.model_key}>{m.model_title}</option>
+                ))}
+              </select>
+            )}
+            <button type="button" className={`filter-pill ${audienceFilter === "ALL" ? "active" : ""}`} onClick={() => setAudienceFilter("ALL")}>
               All ({totalFields})
             </button>
             {legend.map((item) => (
@@ -323,224 +317,203 @@ export const DocumentationFormsPanel: React.FC<Props> = ({ initialFormType = "da
             ))}
           </div>
 
-          <input
-            type="search"
-            placeholder="Search sections, fields, values..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{ padding: "0.42rem 0.7rem", border: "1px solid #cbd5e1", borderRadius: "8px", minWidth: "240px", fontSize: "0.82rem", fontFamily: "inherit" }}
-          />
-        </div>
-
-        <div style={{ fontSize: "0.75rem", color: "#5a6c7d", marginTop: "0.5rem" }}>
-          Showing <strong>{visibleFields}</strong> of <strong>{totalFields}</strong> documented fields ·{" "}
-          {legend.map((l) => `${l.label} = ${l.full}`).join(" · ")}
+          <div style={{ display: "flex", gap: "0.4rem", alignItems: "center", flexWrap: "wrap" }}>
+            <input
+              type="search"
+              placeholder="Search fields..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              style={{ padding: "0.36rem 0.65rem", border: "1px solid #cbd5e1", borderRadius: "8px", width: "190px", fontSize: "0.81rem", fontFamily: "inherit" }}
+            />
+            <button type="button" className="btn btn-sm" onClick={() => setAllSectionsOpen(!allOpen)}>
+              {allOpen ? "Collapse All" : "Expand All"}
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Printable Official Form Container */}
+      {/* Printable Form Container */}
       <div className="card doc-print-sheet">
         <div className="doc-cover-card">
           <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
             <div>
-              <span className="badge badge-blue">
-                {formType === "dataset" ? datasetForm.form_id : modelBundle.form_id}
-              </span>
-              <h2 style={{ margin: "0.3rem 0 0.25rem", fontSize: "1.4rem", color: "#0f293d" }}>
+              <h2 style={{ margin: 0, fontSize: "1.25rem", color: "#0f293d" }}>
                 {formType === "dataset" ? datasetForm.title : `${modelBundle.title} — ${activeModel.model_title}`}
               </h2>
-              <p style={{ margin: 0, fontSize: "0.83rem", color: "#475569" }}>
-                {formType === "dataset" ? datasetForm.subtitle : modelBundle.subtitle}
+              <p style={{ margin: "0.2rem 0 0", fontSize: "0.8rem", color: "#475569" }}>
+                {formType === "dataset"
+                  ? "Khadeejah Ashraf (25K-7606) · AI 5010 · FAST-NUCES Karachi · Dr. Muhammad Farrukh Shahid"
+                  : `${activeModel.badge} · EU GPAI Code of Practice Measure 1.1`}
               </p>
             </div>
-            <div style={{ textAlign: "right", fontSize: "0.79rem", color: "#334155" }}>
-              <div><strong>Last Updated:</strong> {formType === "dataset" ? datasetForm.last_updated : modelBundle.last_updated}</div>
-              <div><strong>Version:</strong> {formType === "dataset" ? datasetForm.form_version : modelBundle.document_version}</div>
-              {formType === "model" && <div style={{ marginTop: "0.2rem" }}><span className="badge badge-teal">{activeModel.badge}</span></div>}
+            <div style={{ fontSize: "0.78rem", color: "#475569" }}>
+              <strong>Showing:</strong> {visibleFields}/{totalFields} fields · <strong>Updated:</strong>{" "}
+              {formType === "dataset" ? datasetForm.last_updated : modelBundle.last_updated}
             </div>
           </div>
-
-          {formType === "dataset" && (
-            <div className="doc-meta-grid">
-              {Object.entries(datasetForm.cover_metadata).map(([k, v]) => (
-                <div key={k} className="doc-meta-item">
-                  <span>{k.replace(/_/g, " ")}</span>
-                  <strong>{v}</strong>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
 
-        <div className="doc-notice-box">
+        <div className="doc-notice-box" style={{ fontSize: "0.75rem", padding: "0.45rem 0.75rem" }}>
           {formType === "dataset" ? datasetForm.confidentiality_notice : modelBundle.confidentiality_notice}
         </div>
 
-        {/* Section Jump Pills */}
-        <div className="no-print" style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem", marginBottom: "1rem" }}>
-          {filteredSections.map((sec) => (
-            <a
-              key={sec.id}
-              href={`#${sec.id}`}
-              className="filter-pill"
-              style={{ textDecoration: "none" }}
-            >
-              {sec.number}. {sec.title}
-            </a>
-          ))}
-        </div>
+        {/* Collapsible Section Accordions */}
+        {filteredSections.map((sec) => {
+          const isOpen = Boolean(search.trim()) || Boolean(openSections[sec.id]);
+          return (
+            <section key={sec.id} className={`doc-accordion ${isOpen ? "open" : ""}`}>
+              <button
+                type="button"
+                className="doc-accordion-btn"
+                onClick={() => toggleSection(sec.id)}
+              >
+                <span>
+                  {sec.number}. {sec.title}{" "}
+                  <span style={{ opacity: 0.72, fontWeight: 500, fontSize: "0.78rem" }}>
+                    ({sec.fields.length} fields)
+                  </span>
+                </span>
+                <span className="no-print" style={{ fontSize: "0.85rem" }}>{isOpen ? "▾" : "▸"}</span>
+              </button>
 
-        {/* Sections */}
-        {filteredSections.map((sec) => (
-          <section key={sec.id} id={sec.id} style={{ marginBottom: "1.35rem" }}>
-            <div className="doc-section-header">
-              <span>{sec.number}. {sec.title}</span>
-              <span style={{ fontSize: "0.73rem", fontWeight: 600, opacity: 0.9 }}>
-                {legend.map((l) => l.label).join(" / ")}
-              </span>
-            </div>
-
-            <div className="table-wrap">
-              <table className="doc-table">
-                <thead>
-                  <tr>
-                    <th style={{ width: "20%" }}>Field</th>
-                    <th style={{ width: "23%" }}>Guidance</th>
-                    <th style={{ width: "42%" }}>Documented Value</th>
-                    {legend.map((l) => (
-                      <th key={l.key} className="audience-cell" title={l.full} style={{ width: "5%" }}>
-                        {l.label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {sec.fields.map((f) => (
-                    <tr key={f.id}>
-                      <td><strong>{f.label}</strong></td>
-                      <td style={{ fontSize: "0.77rem", color: "#52677a" }}>{f.description}</td>
-                      <td>
-                        {f.checkbox_options && (
-                          <div className="doc-checkbox-list">
-                            {f.checkbox_options.map((opt, idx) => (
-                              <label
-                                key={opt.label}
-                                style={{
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: "0.3rem",
-                                  fontSize: "0.75rem",
-                                  cursor: editMode ? "pointer" : "default",
-                                }}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={opt.checked}
-                                  disabled={!editMode}
-                                  onChange={() => toggleCheckboxOption(sec.id, f.id, idx)}
-                                />
-                                <span>{opt.label}</span>
-                              </label>
-                            ))}
-                          </div>
-                        )}
-                        {editMode ? (
-                          <textarea
-                            rows={3}
-                            value={f.value}
-                            onChange={(e) => updateFieldValue(sec.id, f.id, e.target.value)}
-                            style={{ width: "100%", fontFamily: "inherit", fontSize: "0.8rem", padding: "0.4rem", borderRadius: "6px", border: "1px solid #94a3b8" }}
-                          />
-                        ) : (
-                          <div style={{ fontSize: "0.81rem", color: "#1e293b", whiteSpace: "pre-wrap" }}>{f.value}</div>
-                        )}
-                      </td>
-                      {legend.map((l) => (
-                        <td key={l.key} className="audience-cell">
-                          <span className={`audience-check ${f.audience[l.key] ? "checked" : ""}`}>
-                            {f.audience[l.key] ? "☒" : "☐"}
-                          </span>
-                        </td>
+              <div className={`doc-accordion-body ${isOpen ? "open" : ""}`}>
+                <div className="table-wrap">
+                  <table className="doc-table">
+                    <thead>
+                      <tr>
+                        <th style={{ width: "28%" }}>Field</th>
+                        <th style={{ width: "57%" }}>Documented Value</th>
+                        <th style={{ width: "15%", textAlign: "center" }}>
+                          {legend.map((l) => l.label).join(" / ")}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sec.fields.map((f) => (
+                        <tr key={f.id}>
+                          <td>
+                            <strong style={{ color: "#0f293d", fontSize: "0.82rem" }}>{f.label}</strong>
+                            <div style={{ fontSize: "0.72rem", color: "#64748b", marginTop: "0.12rem" }}>
+                              {f.description}
+                            </div>
+                          </td>
+                          <td>
+                            {f.checkbox_options && (
+                              <div className="doc-checkbox-list">
+                                {f.checkbox_options.map((opt, idx) => (
+                                  <label
+                                    key={opt.label}
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: "0.28rem",
+                                      fontSize: "0.74rem",
+                                      cursor: editMode ? "pointer" : "default",
+                                    }}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={opt.checked}
+                                      disabled={!editMode}
+                                      onChange={() => toggleCheckboxOption(sec.id, f.id, idx)}
+                                    />
+                                    <span>{opt.label}</span>
+                                  </label>
+                                ))}
+                              </div>
+                            )}
+                            {editMode ? (
+                              <textarea
+                                rows={2}
+                                value={f.value}
+                                onChange={(e) => updateFieldValue(sec.id, f.id, e.target.value)}
+                                style={{ width: "100%", fontFamily: "inherit", fontSize: "0.8rem", padding: "0.35rem", borderRadius: "6px", border: "1px solid #94a3b8" }}
+                              />
+                            ) : (
+                              <div style={{ fontSize: "0.8rem", color: "#1e293b" }}>{f.value}</div>
+                            )}
+                          </td>
+                          <td className="audience-cell">
+                            <div style={{ display: "flex", justifyContent: "center", gap: "0.45rem" }}>
+                              {legend.map((l) => (
+                                <span
+                                  key={l.key}
+                                  title={l.full}
+                                  className={`audience-check ${f.audience[l.key] ? "checked" : ""}`}
+                                >
+                                  {f.audience[l.key] ? "☒" : "☐"}
+                                </span>
+                              ))}
+                            </div>
+                          </td>
+                        </tr>
                       ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+          );
+        })}
 
         {/* Change Log & Approvals (Dataset Form) */}
         {formType === "dataset" && (
-          <>
-            <section style={{ marginTop: "1.4rem" }}>
-              <div className="doc-section-header">
-                <span>Change log (newest first)</span>
-              </div>
+          <div className="grid-2" style={{ marginTop: "1.1rem", marginBottom: 0 }}>
+            <section>
+              <div className="doc-section-header">Change Log</div>
               <div className="table-wrap">
                 <table className="doc-table">
                   <thead>
                     <tr>
-                      <th style={{ width: "12%" }}>Version</th>
-                      <th style={{ width: "16%" }}>Date</th>
-                      <th style={{ width: "48%" }}>Change</th>
-                      <th style={{ width: "24%" }}>Approved by</th>
+                      <th>Ver</th>
+                      <th>Date</th>
+                      <th>Summary</th>
                     </tr>
                   </thead>
                   <tbody>
                     {datasetForm.change_log.map((c, idx) => (
                       <tr key={`${c.version}-${idx}`}>
                         <td className="mono"><strong>{c.version}</strong></td>
-                        <td className="mono">{c.date}</td>
-                        <td>{c.change}</td>
-                        <td>{c.approved_by}</td>
+                        <td className="mono" style={{ whiteSpace: "nowrap" }}>{c.date}</td>
+                        <td style={{ fontSize: "0.78rem" }}>{c.change}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-
               {editMode && (
-                <form className="no-print" onSubmit={handleAddChangeLog} style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.65rem" }}>
-                  <input value={newVer} onChange={(e) => setNewVer(e.target.value)} placeholder="Version" style={{ width: "80px", padding: "0.4rem", border: "1px solid #cbd5e1", borderRadius: "6px" }} />
-                  <input value={newChange} onChange={(e) => setNewChange(e.target.value)} placeholder="Describe change..." style={{ flex: "1 1 260px", padding: "0.4rem", border: "1px solid #cbd5e1", borderRadius: "6px" }} />
-                  <input value={newApprovedBy} onChange={(e) => setNewApprovedBy(e.target.value)} placeholder="Approved by" style={{ width: "180px", padding: "0.4rem", border: "1px solid #cbd5e1", borderRadius: "6px" }} />
-                  <button type="submit" className="btn btn-sm btn-primary">+ Add Entry</button>
+                <form className="no-print" onSubmit={handleAddChangeLog} style={{ display: "flex", gap: "0.4rem", marginTop: "0.5rem", flexWrap: "wrap" }}>
+                  <input value={newVer} onChange={(e) => setNewVer(e.target.value)} placeholder="Ver" style={{ width: "60px", padding: "0.3rem", border: "1px solid #cbd5e1", borderRadius: "6px" }} />
+                  <input value={newChange} onChange={(e) => setNewChange(e.target.value)} placeholder="Change note..." style={{ flex: 1, minWidth: "140px", padding: "0.3rem", border: "1px solid #cbd5e1", borderRadius: "6px" }} />
+                  <input value={newApprovedBy} onChange={(e) => setNewApprovedBy(e.target.value)} placeholder="Approved by" style={{ width: "120px", padding: "0.3rem", border: "1px solid #cbd5e1", borderRadius: "6px" }} />
+                  <button type="submit" className="btn btn-sm btn-primary">+ Add</button>
                 </form>
               )}
             </section>
 
-            <section style={{ marginTop: "1.4rem" }}>
-              <div className="doc-section-header">
-                <span>Approval and sign-off</span>
-              </div>
+            <section>
+              <div className="doc-section-header">Approval &amp; Sign-Off</div>
               <div className="table-wrap">
                 <table className="doc-table">
                   <thead>
                     <tr>
-                      <th style={{ width: "24%" }}>Role</th>
-                      <th style={{ width: "28%" }}>Name</th>
-                      <th style={{ width: "30%" }}>Signature</th>
-                      <th style={{ width: "18%" }}>Date</th>
+                      <th>Role</th>
+                      <th>Name</th>
+                      <th>Date</th>
                     </tr>
                   </thead>
                   <tbody>
                     {datasetForm.approvals.map((ap, idx) => (
                       <tr key={ap.role}>
-                        <td><strong>{ap.role}</strong></td>
-                        <td>
+                        <td style={{ fontSize: "0.79rem" }}><strong>{ap.role}</strong></td>
+                        <td style={{ fontSize: "0.78rem" }}>
                           {editMode ? (
-                            <input value={ap.name} onChange={(e) => updateApproval(idx, "name", e.target.value)} style={{ width: "100%", padding: "0.3rem", border: "1px solid #cbd5e1", borderRadius: "4px" }} />
+                            <input value={ap.name} onChange={(e) => updateApproval(idx, "name", e.target.value)} style={{ width: "100%", padding: "0.25rem", border: "1px solid #cbd5e1", borderRadius: "4px" }} />
                           ) : ap.name}
                         </td>
-                        <td>
+                        <td className="mono" style={{ fontSize: "0.76rem", whiteSpace: "nowrap" }}>
                           {editMode ? (
-                            <input value={ap.signature} onChange={(e) => updateApproval(idx, "signature", e.target.value)} style={{ width: "100%", padding: "0.3rem", border: "1px solid #cbd5e1", borderRadius: "4px" }} />
-                          ) : <em>{ap.signature}</em>}
-                        </td>
-                        <td className="mono">
-                          {editMode ? (
-                            <input value={ap.date} onChange={(e) => updateApproval(idx, "date", e.target.value)} style={{ width: "100%", padding: "0.3rem", border: "1px solid #cbd5e1", borderRadius: "4px" }} />
+                            <input value={ap.date} onChange={(e) => updateApproval(idx, "date", e.target.value)} style={{ width: "90px", padding: "0.25rem", border: "1px solid #cbd5e1", borderRadius: "4px" }} />
                           ) : ap.date}
                         </td>
                       </tr>
@@ -549,7 +522,7 @@ export const DocumentationFormsPanel: React.FC<Props> = ({ initialFormType = "da
                 </table>
               </div>
             </section>
-          </>
+          </div>
         )}
       </div>
     </>

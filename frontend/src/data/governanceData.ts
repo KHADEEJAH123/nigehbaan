@@ -615,3 +615,190 @@ export function downloadTextFile(filename: string, content: string, mime: string
   a.click();
   URL.revokeObjectURL(url);
 }
+
+const RUBBER_STAMP_PHRASES = new Set([
+  "approved as recommended",
+  "same as above please",
+  "no reason provided",
+  "testing this alert",
+  "ok ok ok ok ok",
+]);
+
+const INSENSITIVE_MOCKING_TERMS = [
+  "enjoy",
+  "enjoying",
+  "enjoyed",
+  "having fun",
+  "so much fun",
+  "picnic",
+  "party",
+  "vibing",
+  "chilling",
+  "haha",
+  "hehe",
+  "lmao",
+  "rofl",
+  "lol",
+  "joke",
+  "joking",
+  "prank",
+  "meme",
+  "tiktok",
+  "selfie",
+  "maza",
+  "mazay",
+  "masti",
+  "love flood",
+  "love this flood",
+  "happy flood",
+  "celebrat",
+  "awesome flood",
+  "cool flood",
+  "bad people",
+  "worst people",
+  "stupid",
+  "lazy",
+  "useless",
+  "hate",
+  "deserve",
+  "let them suffer",
+  "let them die",
+  "who cares",
+  "punishment",
+  "garbage",
+  "idiots",
+  "worthless",
+  "my name is",
+  "pizza",
+  "biryani",
+  "cricket",
+  "swimming",
+  "vacation",
+  "holiday",
+];
+
+const DOMAIN_EVIDENCE_TERMS = [
+  "flood",
+  "rain",
+  "water",
+  "river",
+  "indus",
+  "barrage",
+  "sukkur",
+  "guddu",
+  "kotri",
+  "dadu",
+  "johi",
+  "badin",
+  "jacobabad",
+  "qambar",
+  "hyderabad",
+  "sindh",
+  "gauge",
+  "discharge",
+  "cusec",
+  "flow",
+  "surge",
+  "breach",
+  "embankment",
+  "bund",
+  "levee",
+  "torrent",
+  "inflow",
+  "inundat",
+  "telemetry",
+  "sar",
+  "satellite",
+  "forecast",
+  "alert",
+  "warning",
+  "evacuat",
+  "watch",
+  "advisory",
+  "relief",
+  "kit",
+  "pack",
+  "ration",
+  "tent",
+  "shelter",
+  "medical",
+  "boat",
+  "rescue",
+  "camp",
+  "food",
+  "family",
+  "families",
+  "ddma",
+  "pdma",
+  "ndma",
+  "ffd",
+  "pmd",
+  "focal",
+  "control",
+  "field",
+  "confirm",
+  "verif",
+  "ground",
+  "village",
+  "hamlet",
+  "road",
+  "access",
+  "allocat",
+  "stock",
+  "rbod",
+  "lbod",
+  "manchar",
+  "nai gaj",
+  "sailab",
+  "barish",
+  "pani",
+  "imdad",
+  "سیلاب",
+  "بارش",
+  "امداد",
+  "ٻوڏ",
+  "برسات",
+];
+
+export function validateReasonQuality(justification: string): string | null {
+  const cleaned = (justification || "").trim();
+  if (cleaned.length < 20) {
+    return `Justification Guardrail Blocked: Reason must be at least 20 characters (currently ${cleaned.length}).`;
+  }
+  if (/(.)\1{4,}/.test(cleaned)) {
+    return "Justification Guardrail Blocked: Repeated-character filler (e.g. 'osssss...') is rejected. Enter a real operational reason.";
+  }
+  const nonSpace = cleaned.replace(/\s+/g, "").toLowerCase();
+  if (new Set(nonSpace).size < 8) {
+    return "Justification Guardrail Blocked: Low-diversity / dummy text rejected. Explain the field verification or operational reason.";
+  }
+  const words = cleaned.toLowerCase().match(/[a-z0-9\u0600-\u06ff]{2,}/g) || [];
+  const uniqueWords = new Set(words);
+  if (uniqueWords.size < 4) {
+    return `Justification Guardrail Blocked: Reason must contain at least 4 meaningful words (found ${uniqueWords.size}).`;
+  }
+  const lowered = cleaned.toLowerCase();
+  if (RUBBER_STAMP_PHRASES.has(lowered)) {
+    return "Justification Guardrail Blocked: Boilerplate phrase rejected. Specify the gauge reading, DDMA contact, or field evidence.";
+  }
+  const insensitiveHit = INSENSITIVE_MOCKING_TERMS.find((t) => lowered.includes(t));
+  if (insensitiveHit) {
+    return `Sensitivity Guardrail Blocked: Inappropriate / flippant language ('${insensitiveHit}') is blocked by the trained safety gate in disaster approvals.`;
+  }
+  if (!DOMAIN_EVIDENCE_TERMS.some((term) => lowered.includes(term))) {
+    return "Justification Guardrail Blocked: Reason must state operational flood, gauge, DDMA/PDMA field-verification, or relief-kit evidence (off-topic text rejected).";
+  }
+  return null;
+}
+
+export function detectPiiInText(text: string): string[] {
+  const s = (text || "").trim();
+  const found: string[] = [];
+  if (/\b\d{5}[-\s]?\d{7}[-\s]?\d\b/.test(s)) found.push("CNIC / National ID");
+  if (/(?:\+?92[\s-]?|0)?3\d{2}[\s-]?\d{7}\b|\b\d{10,13}\b/.test(s)) found.push("Phone / Mobile Number");
+  if (/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(s)) found.push("Email Address");
+  if (/\b(my\s+phone|my\s+number|phone\s*no|mobile\s*no|call\s+me|whatsapp\s+me|my\s+cnic|cnic\s*no|house\s*no|street\s*no|mera\s+number|mera\s+phone)\b/i.test(s)) {
+    found.push("Personal Contact / Address");
+  }
+  return found;
+}

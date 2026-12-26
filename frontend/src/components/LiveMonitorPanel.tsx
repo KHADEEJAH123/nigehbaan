@@ -428,19 +428,7 @@ export const LiveMonitorPanel: React.FC<Props> = ({
 
         {governanceMode === "UNGOVERNED" && (
           <div className="alert-box alert-error" style={{ marginBottom: "0.75rem" }}>
-            <strong>Without Governance (Layers 1–3 OFF):</strong> 90% split-conformal uncertainty bands are hidden, sparse-gauge recall safeguards (0.87τ) are disabled, and sensor plausibility bounds are bypassed.
-          </div>
-        )}
-        {governanceMode === "COMPARE" && (
-          <div className="compare-split" style={{ marginBottom: "0.75rem" }}>
-            <div className="compare-box-ungov">
-              <div className="compare-box-label red">✗ Without Governance</div>
-              <span style={{ fontSize: "0.8rem" }}>Point-only forecast · uniform 0.95τ cutoff · raw unvalidated sensors · no PSI drift flag.</span>
-            </div>
-            <div className="compare-box-gov">
-              <div className="compare-box-label green">✓ With Governance</div>
-              <span style={{ fontSize: "0.8rem" }}>90% stratified conformal bands · 0.87τ sparse-gauge safeguard · 0–500 mm / 0–45k m³/s firewall · PSI drift monitor active.</span>
-            </div>
+            <strong>Ungoverned View:</strong> 90% uncertainty bands are hidden, sparse-gauge safeguards are OFF, and sensor bounds are bypassed.
           </div>
         )}
 

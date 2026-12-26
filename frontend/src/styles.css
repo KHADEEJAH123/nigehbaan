@@ -81,7 +81,7 @@ body {
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
-  z-index: 30;
+  z-index: 1100;
   box-shadow: 0 1px 3px rgba(15, 41, 61, 0.04);
 }
 
@@ -1171,6 +1171,377 @@ tr:hover td {
   }
 }
 
+/* Clean 5-Step Pipeline Stepper */
+.pipeline-stepper {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.step-btn {
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--navy);
+  border-radius: 10px;
+  padding: 0.62rem 0.7rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.14s ease;
+  text-align: center;
+}
+
+.step-btn:hover {
+  border-color: #94a3b8;
+  background: #f1f5f9;
+}
+
+.step-btn.active {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #ffffff;
+}
+
+.clean-compare-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.clean-compare-table th,
+.clean-compare-table td {
+  padding: 0.68rem 0.75rem;
+  border-bottom: 1px solid #e2e8f0;
+  vertical-align: top;
+  font-size: 0.82rem;
+}
+
+.clean-compare-table td.cell-ungov {
+  background: #fef7f7;
+  color: #7f1d1d;
+}
+
+.clean-compare-table td.cell-gov {
+  background: #f4fcf7;
+  color: #064e3b;
+}
+
+/* Horizontal Comparison Progress Bars */
+.hbar-track {
+  width: 100%;
+  height: 8px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.hbar-fill-red {
+  height: 100%;
+  background: #dc2626;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.hbar-fill-green {
+  height: 100%;
+  background: #0b6b46;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+/* Compact 5-Layer Toggle Simulator */
+.sim-meter {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0.65rem 0.8rem;
+}
+
+.sim-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.58rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.sim-row.on {
+  border-color: #86efac;
+  background: #f3fbf7;
+}
+
+.sim-row.off {
+  border-color: #fca5a5;
+  background: #fef2f2;
+}
+
+/* Collapsible Form Accordions */
+.doc-accordion {
+  margin-bottom: 0.65rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.doc-accordion-btn {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #0f293d;
+  color: #ffffff;
+  border: none;
+  padding: 0.6rem 0.9rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.doc-accordion-btn:hover {
+  background: #173a55;
+}
+
+.doc-accordion-body {
+  display: none;
+}
+
+.doc-accordion-body.open {
+  display: block;
+}
+
+@media (max-width: 900px) {
+  .pipeline-stepper {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 5-Step Traceability & Log Inspector */
+.trace-panel {
+  border: 1px solid #bfdbfe;
+  background: #f8fbff;
+  border-radius: 10px;
+  padding: 0.85rem 0.95rem;
+  margin-top: 0.75rem;
+}
+
+.trace-chain {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.trace-step {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-top: 3px solid #0b6b46;
+  border-radius: 8px;
+  padding: 0.55rem 0.65rem;
+  font-size: 0.75rem;
+  color: #334155;
+}
+
+.trace-step strong {
+  display: block;
+  color: #0f293d;
+  font-size: 0.8rem;
+  margin: 0.15rem 0;
+}
+
+.trace-num {
+  font-size: 0.67rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #0b6b46;
+  letter-spacing: 0.03em;
+}
+
+.trace-hash {
+  color: #64748b;
+  font-size: 0.69rem;
+  margin-top: 0.25rem;
+  word-break: break-word;
+}
+
+.trace-json {
+  margin: 0.7rem 0 0;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 8px;
+  padding: 0.75rem;
+  font-size: 0.73rem;
+  overflow-x: auto;
+  max-height: 280px;
+}
+
+.trace-row-selected {
+  background: #eff6ff !important;
+}
+
+/* Real-Time Glass-Box & Drift Inspector */
+.glassbox-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.glassbox-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--green);
+  border-radius: 12px;
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 1px 3px rgba(15, 41, 61, 0.04);
+}
+
+.glassbox-card.hot {
+  border-top-color: #dc2626;
+  background: #fffafa;
+}
+
+.glassbox-grid.reverse-highlight .glassbox-card {
+  border-top-color: #1d4ed8;
+}
+
+.gb-step {
+  font-size: 0.69rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+
+.gb-title {
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: var(--navy);
+  margin: 0.2rem 0 0.5rem;
+}
+
+.gb-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+  font-size: 0.77rem;
+}
+
+.gb-rows div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.gb-rows span {
+  color: #64748b;
+}
+
+.gb-foot {
+  margin-top: auto;
+  padding-top: 0.65rem;
+  font-size: 0.69rem;
+  color: #64748b;
+}
+
+.drift-row-hot {
+  background: #fff5f5;
+}
+
+@media (max-width: 1050px) {
+  .glassbox-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  .trace-chain {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .glassbox-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Segmented Governance Mode Switcher (Simple 4-Tab Revamp) */
+.mode-switcher {
+  display: inline-flex;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.mode-seg-btn {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-family: inherit;
+  font-size: 0.77rem;
+  font-weight: 700;
+  padding: 0.36rem 0.68rem;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+
+.mode-seg-btn:hover {
+  color: #0f293d;
+}
+
+.mode-seg-btn.gov.active {
+  background: #0b6b46;
+  color: #ffffff;
+}
+
+.mode-seg-btn.ungov.active {
+  background: #b42318;
+  color: #ffffff;
+}
+
+.mode-seg-btn.cmp.active {
+  background: #1d4ed8;
+  color: #ffffff;
+}
+
+.simple-hero-card {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+}
+
+.simple-sms-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.82rem;
+  color: #1e293b;
+}
+
+.simple-sms-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.25rem;
+  font-size: 0.73rem;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+}
+
 @media print {
   .advisory-bar,
   .site-header,
@@ -1190,6 +1561,10 @@ tr:hover td {
     box-shadow: none !important;
     padding: 0 !important;
   }
+  .doc-accordion-body {
+    display: block !important;
+  }
+  .doc-accordion-btn,
   .doc-section-header {
     background: #1e293b !important;
     color: #fff !important;
@@ -1199,4 +1574,454 @@ tr:hover td {
   .doc-table tr {
     break-inside: avoid;
   }
+}
+
+/* ===== Nigehbaan v2.0: 9-Page Nav, Leaflet Map & Responsive Grids ===== */
+.nav-inner-9 {
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  gap: 0.15rem;
+  scrollbar-width: thin;
+}
+
+.nav-inner-9 .nav-link {
+  white-space: nowrap;
+  font-size: 0.81rem;
+  padding: 0.65rem 0.72rem;
+}
+
+.map-legend {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  z-index: 450;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 0.32rem 0.6rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #1e293b;
+  box-shadow: 0 2px 6px rgba(15, 41, 61, 0.12);
+}
+
+.map-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+}
+
+.map-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.65rem;
+}
+
+.demo-tile {
+  text-align: left;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0.75rem 0.85rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  transition: border-color 0.15s, background 0.15s, transform 0.12s;
+  font-family: inherit;
+}
+
+.demo-tile:hover {
+  border-color: #0b6b46;
+  background: #f0fdf4;
+  transform: translateY(-1px);
+}
+
+.demo-tile strong {
+  color: #0f293d;
+  font-size: 0.86rem;
+}
+
+.demo-tile span {
+  color: #64748b;
+  font-size: 0.74rem;
+}
+
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 0.65rem;
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+@media (max-width: 920px) {
+  .grid-2 {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.alert-warning {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+}
+
+.alert-info {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e40af;
+}
+
+/* ===== NDMA / PDMA Sindh / DDMA Portal Replica Theme ===== */
+.helpline-pill {
+  background: #c62828;
+  color: #ffffff;
+  text-decoration: none;
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 0.36rem 0.7rem;
+  border-radius: 6px;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+  box-shadow: 0 1px 3px rgba(198, 40, 40, 0.35);
+}
+
+.helpline-pill:hover {
+  background: #a31d1d;
+}
+
+.nav-bar-green {
+  background: #216e3f;
+  border-top: 1px solid #195631;
+  border-bottom: 1px solid #164b2b;
+}
+
+.nav-inner-5 {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+  display: flex;
+  overflow-x: auto;
+  gap: 0.15rem;
+}
+
+.nav-link-green {
+  background: transparent;
+  border: none;
+  border-bottom: 3px solid transparent;
+  color: rgba(255, 255, 255, 0.88);
+  font-family: inherit;
+  font-size: 0.83rem;
+  font-weight: 600;
+  padding: 0.72rem 0.95rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.nav-link-green:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.nav-link-green.active {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  border-bottom-color: #fde047;
+  font-weight: 700;
+}
+
+.portal-tier-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.portal-tier-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.portal-tier-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #0f293d;
+  border-radius: 8px;
+  padding: 0.45rem 0.85rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.portal-tier-btn.active {
+  background: #216e3f;
+  border-color: #195631;
+  color: #ffffff;
+}
+
+.gov-layer-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+  padding: 0.38rem 0.72rem;
+  border-radius: 8px;
+  font-weight: 500;
+}
+
+.gov-layer-strip.on {
+  background: #e8f5ee;
+  color: #0b6b46;
+  border: 1px solid #b7e4c7;
+}
+
+.gov-layer-strip.off {
+  background: #fee4e2;
+  color: #b42318;
+  border: 1px solid #fca5a5;
+}
+
+/* PDMA Sindh 3-Column Forest Green Highlight Cards */
+.pdma-highlight-card {
+  background: linear-gradient(145deg, #2e7d32 0%, #1e5b31 100%);
+  color: #ffffff;
+  border-radius: 12px;
+  padding: 1rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  box-shadow: 0 3px 10px rgba(30, 91, 49, 0.18);
+}
+
+.pdma-hl-tag {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fde047;
+  text-transform: uppercase;
+}
+
+.pdma-highlight-card h3 {
+  margin: 0;
+  font-size: 1.08rem;
+  color: #ffffff;
+}
+
+.pdma-highlight-card p {
+  margin: 0;
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.9);
+  line-height: 1.4;
+}
+
+.pdma-gov-chip {
+  margin-top: 0.4rem;
+  align-self: flex-start;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+}
+
+.pdma-ungov-chip {
+  margin-top: 0.4rem;
+  align-self: flex-start;
+  background: rgba(180, 35, 24, 0.85);
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+}
+
+/* PDMA Sindh Stacked Green Advisories */
+.pdma-advisory-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem;
+}
+
+.pdma-advisory-row {
+  background: #2e7d32;
+  color: #ffffff;
+  border-radius: 9px;
+  padding: 0.55rem 0.75rem;
+}
+
+.pdma-adv-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.81rem;
+}
+
+.pdma-adv-date {
+  font-size: 0.7rem;
+  background: rgba(255, 255, 255, 0.2);
+  padding: 0.12rem 0.45rem;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.pdma-adv-sub {
+  margin-top: 0.25rem;
+  font-size: 0.72rem;
+  padding: 0.25rem 0.45rem;
+  border-radius: 5px;
+}
+
+.pdma-adv-sub.gov {
+  background: rgba(255, 255, 255, 0.15);
+  color: #f0fdf4;
+}
+
+.pdma-adv-sub.ungov {
+  background: rgba(180, 35, 24, 0.65);
+  color: #fff5f5;
+}
+
+.advisory-source-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #1d4ed8;
+  text-decoration: none;
+}
+
+.advisory-source-link:hover {
+  text-decoration: underline;
+}
+
+/* NDMA 12-Month Seasonal Hazard Calendar */
+.hazard-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(72px, 1fr));
+  gap: 0.3rem;
+  overflow-x: auto;
+}
+
+.hazard-cal-cell {
+  border-radius: 7px;
+  padding: 0.4rem 0.35rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.18rem;
+  min-height: 76px;
+}
+
+.hazard-cal-cell.winter {
+  background: #dbeafe;
+  border: 1px solid #93c5fd;
+  color: #1e3a8a;
+}
+
+.hazard-cal-cell.summer {
+  background: #fef08a;
+  border: 1px solid #facc15;
+  color: #713f12;
+}
+
+.hc-month {
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.hc-name {
+  font-size: 0.62rem;
+  line-height: 1.2;
+}
+
+.hc-dew {
+  margin-top: auto;
+  background: #c62828;
+  color: #ffffff;
+  font-size: 0.6rem;
+  font-weight: 800;
+  padding: 0.08rem 0.35rem;
+  border-radius: 999px;
+}
+
+/* ===== Live Barrages & Clean With/Without Governance A/B Cards ===== */
+.live-barrage-card {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 0.7rem 0.9rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.ab-card {
+  border-radius: 12px;
+  padding: 0.95rem 1.05rem;
+  background: #ffffff;
+  transition: opacity 0.2s;
+}
+
+.ab-card.ungov {
+  border: 2px solid #dc2626;
+  background: #fffafa;
+}
+
+.ab-card.gov {
+  border: 2px solid #16a34a;
+  background: #f7fdf9;
+}
+
+.ab-card.ab-dim {
+  opacity: 0.45;
+}
+
+.ab-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 800;
+  font-size: 0.94rem;
+  margin-bottom: 0.65rem;
+}
+
+.ab-card.ungov .ab-head {
+  color: #b42318;
+}
+
+.ab-card.gov .ab-head {
+  color: #0b6b46;
 }

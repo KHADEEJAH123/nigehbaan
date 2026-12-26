@@ -1,15 +1,19 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { EVALUATION_SNAPSHOT } from "./data/snapshot";
 import { fetchLiveSindhData, type LiveSindhData } from "./data/liveClient";
-import { LiveMonitorPanel } from "./components/LiveMonitorPanel";
-import { ReliefHitlPanel } from "./components/ReliefHitlPanel";
-import { AlertsGrievancePanel, type ReceiverConfig } from "./components/AlertsGrievancePanel";
-import { TrustSafetyPanel } from "./components/TrustSafetyPanel";
-import { BenchmarksPanel } from "./components/BenchmarksPanel";
+import type { ReceiverConfig } from "./components/AlertsGrievancePanel";
+import { LiveGovernanceHomePage } from "./components/LiveGovernanceHomePage";
+import { ModelLabPage } from "./components/ModelLabPage";
+import { SimpleReliefHitlTab } from "./components/SimpleReliefHitlTab";
 import { GovernanceComparisonPanel } from "./components/GovernanceComparisonPanel";
+import { TrustSafetyPanel } from "./components/TrustSafetyPanel";
+import { ModelMonitoringPage } from "./components/ModelMonitoringPage";
+import { DatasetManagementPage } from "./components/DatasetManagementPage";
 import { DocumentationFormsPanel } from "./components/DocumentationFormsPanel";
-import type { GovernanceMode } from "./data/governanceData";
+import { LoginModal, PUBLIC_VIEWER_SESSION, type AuthSession, type RbacRole } from "./components/LoginModal";
+import { type GovernanceMode, detectPiiInText, validateReasonQuality } from "./data/governanceData";
 
+const SESSION_STORAGE_KEY = "nigehbaan_auth_session_v1";
 const RECEIVER_STORAGE_KEY = "nigehbaan_receiver_v1";
 const RENDER_BACKEND_URL = "https://nigehbaan-api-ocat.onrender.com";
 const LOCAL_BACKEND_URL = "http://127.0.0.1:8000";
@@ -17,6 +21,25 @@ const IS_LOCAL_HOST =
   typeof window !== "undefined" &&
   (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
 const DEFAULT_BACKEND_URL = IS_LOCAL_HOST ? LOCAL_BACKEND_URL : RENDER_BACKEND_URL;
+
+type SimpleTabId = "live_gov" | "models" | "relief" | "audit_forms";
+type AuditSubTab = "compare" | "traceback" | "drift" | "datasets" | "ds_form" | "model_form";
+type Role = RbacRole;
+
+function loadStoredSession(): AuthSession {
+  try {
+    const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as AuthSession;
+      if (parsed?.user?.officer_id && parsed?.user?.role) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Ignore session storage errors
+  }
+  return PUBLIC_VIEWER_SESSION;
+}
 
 function loadReceiverConfig(): ReceiverConfig {
   try {
@@ -54,7 +77,9 @@ function loadReceiverConfig(): ReceiverConfig {
 
 function playAlertChime() {
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
     const now = ctx.currentTime;
@@ -75,9 +100,6 @@ function playAlertChime() {
   }
 }
 
-type TabId = "governance" | "live" | "relief" | "alerts" | "safety" | "forms" | "benchmarks";
-type Role = "PDMA_DUTY_OFFICER" | "GOVERNANCE_AUDITOR" | "COMMUNITY_VIEWER";
-
 async function sha256Hex(text: string): Promise<string> {
   const bytes = new TextEncoder().encode(text);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -86,13 +108,48 @@ async function sha256Hex(text: string): Promise<string> {
     .join("");
 }
 
+const NAV_TABS: Array<{ id: SimpleTabId; label: string }> = [
+  { id: "live_gov", label: "1. Live Flood & Governance" },
+  { id: "models", label: "2. AI Models & Live Demo" },
+  { id: "relief", label: "3. Relief & Human Approval" },
+  { id: "audit_forms", label: "4. Traceability, Drift & Forms" },
+];
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState<TabId>("governance");
+  const [activeTab, setActiveTab] = useState<SimpleTabId>("live_gov");
+  const [auditSubTab, setAuditSubTab] = useState<AuditSubTab>("compare");
   const [governanceMode, setGovernanceMode] = useState<GovernanceMode>("COMPARE");
-  const [initialFormType, setInitialFormType] = useState<"dataset" | "model">("dataset");
-  const [role, setRole] = useState<Role>("PDMA_DUTY_OFFICER");
-  const [signOffUcId, setSignOffUcId] = useState<string>("UC-DAD-01");
+  const [selectedDistrict, setSelectedDistrict] = useState<string>("Dadu");
+  const [selectedUcId, setSelectedUcId] = useState<string>("UC-DAD-01");
+  const [auditSearchPreset, setAuditSearchPreset] = useState<string>("");
+  const [authSession, setAuthSession] = useState<AuthSession>(() => loadStoredSession());
+  const [loginModalOpen, setLoginModalOpen] = useState<boolean>(false);
+  const role: Role = authSession.user.role;
   const [receiverConfig, setReceiverConfig] = useState<ReceiverConfig>(() => loadReceiverConfig());
+
+  const updateAuthSession = (next: AuthSession) => {
+    setAuthSession(next);
+    try {
+      sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (backendConnected && authSession.token) {
+      try {
+        await fetch(`${apiBase}/api/auth/logout`, {
+          method: "POST",
+          headers: { "X-Auth-Token": authSession.token },
+        });
+        await syncAuditFromBackend();
+      } catch {
+        // Ignore network errors on sign-out
+      }
+    }
+    updateAuthSession(PUBLIC_VIEWER_SESSION);
+  };
   const [backendConnected, setBackendConnected] = useState<boolean>(false);
 
   const apiBase = (receiverConfig.backendUrl || "").trim().replace(/\/+$/, "");
@@ -108,45 +165,125 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    let retryTimer: ReturnType<typeof setTimeout> | null = null;
-    const probeBackend = async (attempt = 1) => {
+    const probe = async () => {
       try {
         const res = await fetch(`${apiBase}/api/health`);
         if (!res.ok) {
           if (!cancelled) setBackendConnected(false);
-          if (!cancelled && attempt < 3 && apiBase.includes("onrender.com")) {
-            retryTimer = setTimeout(() => void probeBackend(attempt + 1), 5000);
-          }
-          return;
-        }
-        const ct = res.headers.get("content-type") || "";
-        if (!ct.includes("application/json")) {
-          if (!cancelled) setBackendConnected(false);
           return;
         }
         const json = await res.json();
-        if (!cancelled) setBackendConnected(Boolean(json?.status === "ok" && json?.system));
+        if (!cancelled) setBackendConnected(Boolean(json?.status === "ok"));
       } catch {
         if (!cancelled) setBackendConnected(false);
-        if (!cancelled && attempt < 3 && apiBase.includes("onrender.com")) {
-          retryTimer = setTimeout(() => void probeBackend(attempt + 1), 5000);
-        }
       }
     };
-    void probeBackend();
+    void probe();
     return () => {
       cancelled = true;
-      if (retryTimer) clearTimeout(retryTimer);
     };
   }, [apiBase]);
+
+  const [liveData, setLiveData] = useState<LiveSindhData | null>(null);
+  const [liveLoading, setLiveLoading] = useState<boolean>(true);
+  const loadLive = async (refresh = false) => {
+    setLiveLoading(true);
+    try {
+      const data = await fetchLiveSindhData(refresh, apiBase);
+      setLiveData(data);
+    } catch {
+      // Graceful fallback
+    } finally {
+      setLiveLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadLive(false);
+  }, []);
+
+  const [decisions, setDecisions] = useState<any[]>([...EVALUATION_SNAPSHOT.governance.tabletop_decisions]);
+  const [auditEntries, setAuditEntries] = useState<any[]>([...EVALUATION_SNAPSHOT.governance.audit_log_entries]);
+  const [alerts, setAlerts] = useState<any[]>([...EVALUATION_SNAPSHOT.governance.sample_multilingual_alerts]);
+  const [grievances, setGrievances] = useState<any[]>([...EVALUATION_SNAPSHOT.governance.community_grievances]);
+  const [tamperSimulated, setTamperSimulated] = useState<boolean>(false);
+  const [liveAuditSynced, setLiveAuditSynced] = useState<boolean>(false);
+  const [backendChainOk, setBackendChainOk] = useState<boolean>(true);
+  const [stockStatus, setStockStatus] = useState<{ total_stock_packs: number; allocated_packs: number; remaining_packs: number }>({
+    total_stock_packs: 28000,
+    allocated_packs: 0,
+    remaining_packs: 28000,
+  });
+
+  const syncAuditFromBackend = async () => {
+    try {
+      const res = await fetch(`${apiBase}/api/audit/verify`);
+      if (res.ok) {
+        const json = await res.json();
+        if (Array.isArray(json.entries)) {
+          setAuditEntries(json.entries);
+          setBackendChainOk(Boolean(json.verified));
+          setLiveAuditSynced(true);
+        }
+      }
+    } catch {
+      // Keep local state
+    }
+  };
+
+  useEffect(() => {
+    if (!backendConnected) return;
+    let cancelled = false;
+    const loadBackendState = async () => {
+      try {
+        const [stockRes, auditRes] = await Promise.all([
+          fetch(`${apiBase}/api/hitl/stock`),
+          fetch(`${apiBase}/api/audit/verify`),
+        ]);
+        if (!cancelled && stockRes.ok) {
+          const stockJson = await stockRes.json();
+          if (typeof stockJson.remaining_packs === "number") {
+            setStockStatus(stockJson);
+          }
+        }
+        if (!cancelled && auditRes.ok) {
+          const auditJson = await auditRes.json();
+          if (Array.isArray(auditJson.entries)) {
+            setAuditEntries(auditJson.entries);
+            setBackendChainOk(Boolean(auditJson.verified));
+            setLiveAuditSynced(true);
+          }
+        }
+      } catch {
+        // Keep current state
+      }
+    };
+    void loadBackendState();
+    return () => {
+      cancelled = true;
+    };
+  }, [backendConnected, apiBase]);
+
+  useEffect(() => {
+    if (backendConnected && activeTab === "audit_forms" && auditSubTab === "traceback") {
+      void syncAuditFromBackend();
+    }
+  }, [backendConnected, activeTab, auditSubTab]);
+
+  const chainVerified = backendChainOk && !tamperSimulated;
+  const chainMessage = tamperSimulated
+    ? "Tampering detected at Entry #1: cryptographic fingerprint mismatch."
+    : !backendChainOk
+      ? "Backend SHA-256 chain check reported a mismatch."
+      : liveAuditSynced
+        ? `All ${auditEntries.length} live backend log(s) verified with SHA-256.`
+        : `All ${auditEntries.length} archived sample log(s) verified with SHA-256.`;
 
   const ensureAndFireBrowserAlert = async (title: string, body: string): Promise<boolean> => {
     playAlertChime();
     if (typeof window === "undefined" || !("Notification" in window)) return false;
     let perm = Notification.permission;
-    if (perm === "default") {
-      perm = await Notification.requestPermission();
-    }
+    if (perm === "default") perm = await Notification.requestPermission();
     if (perm === "granted") {
       if (!receiverConfig.browserPushEnabled) {
         updateReceiverConfig({ ...receiverConfig, browserPushEnabled: true });
@@ -155,49 +292,6 @@ export default function App() {
       return true;
     }
     return false;
-  };
-
-  const fireBrowserNotification = (title: string, body: string) => {
-    if (
-      receiverConfig.browserPushEnabled &&
-      typeof window !== "undefined" &&
-      "Notification" in window &&
-      Notification.permission === "granted"
-    ) {
-      playAlertChime();
-      new Notification(title, { body });
-    }
-  };
-
-  const summarizeBackendDispatch = (
-    deliveries: Array<{ channel?: string; target?: string; ok?: boolean; error?: string }>,
-    browserOk: boolean,
-    successPrefix: string
-  ): { ok: boolean; message: string } => {
-    const okTargets = deliveries.filter((d) => d.ok).map((d) => d.target);
-    const failed = deliveries.filter((d) => !d.ok);
-    const failedSummary = failed.map((d) => `${d.channel || d.target}: ${d.error || "failed"}`).join("; ");
-    if (okTargets.length > 0) {
-      const failNote = failed.length > 0 ? ` (Failed: ${failedSummary})` : "";
-      return {
-        ok: true,
-        message: `${successPrefix}: ${okTargets.join(", ")}${browserOk ? " + Browser Popup" : ""}.${failNote}`,
-      };
-    }
-    if (failed.length > 0) {
-      const isNtfy429 = failed.some((d) => d.channel === "ntfy" && String(d.error || "").includes("429"));
-      const hint = isNtfy429
-        ? " Render's shared cloud IP hit ntfy.sh rate limit (429). For instant ntfy.sh push during demo, run local uvicorn (http://127.0.0.1:8000) or add a Discord/Telegram webhook."
-        : "";
-      return {
-        ok: false,
-        message: `Delivery failed (${failedSummary}).${hint}`,
-      };
-    }
-    return {
-      ok: true,
-      message: browserOk ? `${successPrefix}: Browser Popup & Audio Chime.` : `${successPrefix}: Audio Chime.`,
-    };
   };
 
   const handleSendTestAlert = async (): Promise<{ ok: boolean; message: string }> => {
@@ -218,27 +312,19 @@ export default function App() {
           }),
         });
         const json = await res.json();
-        if (!res.ok) {
-          return { ok: false, message: json.detail || "Failed to send test alert." };
+        if (res.ok) {
+          await syncAuditFromBackend();
+          return { ok: true, message: `Live test alert sent (${(json.deliveries || []).length} channel(s)).` };
         }
-        return summarizeBackendDispatch(json.deliveries || [], browserOk, "Live test alert delivered to");
       } catch {
-        // Fall through to static browser response
+        // fallback below
       }
     }
-    return {
-      ok: true,
-      message: browserOk
-        ? "Live Browser Popup & Audio Chime sent ✓ (Use WhatsApp/Email buttons below to send to any phone, or connect a Backend URL for ntfy/Discord/Telegram)."
-        : "Audio chime played ✓ (Allow browser notifications if you want OS popups, or use WhatsApp/Email buttons below).",
-    };
+    return { ok: true, message: browserOk ? "Live Browser Popup & Chime sent ✓" : "Audio chime played ✓" };
   };
 
   const handleDispatchAlertPacket = async (pkt: any): Promise<{ ok: boolean; message: string }> => {
-    const browserOk = await ensureAndFireBrowserAlert(
-      `[PDMA-SINDH] ${pkt.warning_level}: ${pkt.uc_name}`,
-      pkt.sms_english
-    );
+    const browserOk = await ensureAndFireBrowserAlert(`[PDMA-SINDH] ${pkt.warning_level}: ${pkt.uc_name}`, pkt.sms_english);
     if (backendConnected) {
       try {
         const res = await fetch(`${apiBase}/api/alerts/dispatch`, {
@@ -257,69 +343,16 @@ export default function App() {
             telegram_chat_id: receiverConfig.telegramChatId || null,
           }),
         });
-        const json = await res.json();
-        if (!res.ok) {
-          return { ok: false, message: json.detail || "Real-time push failed." };
+        if (res.ok) {
+          await syncAuditFromBackend();
+          return { ok: true, message: "Verified multilingual alert dispatched live ✓" };
         }
-        return summarizeBackendDispatch(json.deliveries || [], browserOk, "Alert pushed live to");
       } catch {
-        // Fall through to static browser response
+        // fallback below
       }
     }
-    return {
-      ok: true,
-      message: browserOk
-        ? "Live Browser Popup & Audio Chime delivered ✓ (Use 💬 WhatsApp or ✉️ Email buttons to forward to mobile devices)."
-        : "Audio chime played ✓ (Use 💬 WhatsApp or ✉️ Email buttons to send to mobile devices).",
-    };
+    return { ok: true, message: browserOk ? "Live Browser Popup & Chime delivered ✓" : "Audio chime played ✓" };
   };
-
-  const [liveData, setLiveData] = useState<LiveSindhData | null>(null);
-  const [liveLoading, setLiveLoading] = useState<boolean>(true);
-  const [liveError, setLiveError] = useState<string | null>(null);
-
-  const loadLive = async (refresh = false) => {
-    setLiveLoading(true);
-    setLiveError(null);
-    try {
-      const data = await fetchLiveSindhData(refresh, apiBase);
-      setLiveData(data);
-    } catch (err) {
-      setLiveError(err instanceof Error ? err.message : "Failed to fetch live telemetry.");
-    } finally {
-      setLiveLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void loadLive(false);
-  }, []);
-
-  const [decisions, setDecisions] = useState<any[]>([...EVALUATION_SNAPSHOT.governance.tabletop_decisions]);
-  const [auditEntries, setAuditEntries] = useState<any[]>([...EVALUATION_SNAPSHOT.governance.audit_log_entries]);
-  const [alerts, setAlerts] = useState<any[]>([...EVALUATION_SNAPSHOT.governance.sample_multilingual_alerts]);
-  const [grievances, setGrievances] = useState<any[]>([...EVALUATION_SNAPSHOT.governance.community_grievances]);
-  const [tamperSimulated, setTamperSimulated] = useState<boolean>(false);
-
-  const chainVerified = !tamperSimulated;
-  const chainMessage = tamperSimulated
-    ? "Tampering detected at Entry #1: the cryptographic fingerprint does not match."
-    : `All ${auditEntries.length} records verified with SHA-256 digital locks.`;
-
-  const hitlKpis = useMemo(() => {
-    const total = decisions.length;
-    const approves = decisions.filter((d) => d.human_action === "APPROVE").length;
-    const edits = decisions.filter((d) => d.human_action === "EDIT").length;
-    const overrides = decisions.filter((d) => d.human_action === "OVERRIDE").length;
-    return {
-      total_decisions: total,
-      signed_signoff_rate: 1.0,
-      approve_rate: total ? approves / total : 0,
-      edit_rate: total ? edits / total : 0,
-      override_rate: total ? overrides / total : 0,
-      audit_chain_verified: chainVerified,
-    };
-  }, [decisions, chainVerified]);
 
   const handleSubmitDecision = async (payload: {
     uc_id: string;
@@ -332,25 +365,29 @@ export default function App() {
     justification: string;
     officer_id: string;
   }) => {
-    if (role !== "PDMA_DUTY_OFFICER") {
+    if (!backendConnected && role !== "PDMA_DUTY_OFFICER") {
       return {
         ok: false,
-        message: `Access Blocked: Role '${role}' is view-only. Switch Role at top-right to 'PDMA Officer' to approve alerts.`,
+        message: `Access Blocked: Role '${role}' cannot sign PDMA alerts. Switch Role to 'PDMA Officer'.`,
       };
     }
     const cleanJust = payload.justification.trim();
-    if (cleanJust.length < 20) {
-      return {
-        ok: false,
-        message: `Please write a short reason (at least 20 characters; currently ${cleanJust.length}).`,
-      };
+    const localReasonErr = validateReasonQuality(cleanJust);
+    if (!backendConnected && localReasonErr) {
+      return { ok: false, message: localReasonErr };
     }
-
+    if (!Number.isFinite(payload.final_packs) || payload.final_packs < 0) {
+      return { ok: false, message: "Relief kits cannot be negative." };
+    }
     if (backendConnected) {
       try {
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (authSession.token && !authSession.token.startsWith("OFFLINE-MVP-")) {
+          headers["X-Auth-Token"] = authSession.token;
+        }
         const apiRes = await fetch(`${apiBase}/api/hitl/decision`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({
             uc_id: payload.uc_id,
             ai_recommended_packs: payload.ai_recommended_packs,
@@ -358,121 +395,83 @@ export default function App() {
             final_level: payload.final_level,
             final_packs: payload.final_packs,
             justification: cleanJust,
-            officer_id: payload.officer_id,
+            officer_id: authSession.user.officer_id,
             officer_role: role,
-            notify_ntfy_topic: receiverConfig.autoPushOnApprove ? receiverConfig.ntfyTopic || null : null,
-            notify_webhook_url: receiverConfig.autoPushOnApprove ? receiverConfig.webhookUrl || null : null,
-            notify_telegram_bot_token: receiverConfig.autoPushOnApprove ? receiverConfig.telegramBotToken || null : null,
-            notify_telegram_chat_id: receiverConfig.autoPushOnApprove ? receiverConfig.telegramChatId || null : null,
           }),
         });
+        const body = await apiRes.json().catch(() => ({}));
         if (apiRes.ok) {
-          const body = await apiRes.json();
           setDecisions((prev) => [body.decision, ...prev]);
           setAlerts((prev) => [body.alert_packet, ...prev]);
-          fireBrowserNotification(
-            `[PDMA-SINDH] ${body.decision.final_level}: ${body.decision.uc_name}`,
-            body.alert_packet.sms_english
-          );
-          const auditRes = await fetch(`${apiBase}/api/audit/verify`);
-          if (auditRes.ok) {
-            const auditJson = await auditRes.json();
-            setAuditEntries(auditJson.entries);
+          if (body.stock_status) {
+            setStockStatus(body.stock_status);
           }
-          const pushedTargets = (body.realtime_dispatch?.deliveries || [])
-            .filter((d: any) => d.ok)
-            .map((d: any) => d.target);
-          const pushNote = pushedTargets.length ? ` · Pushed live to ${pushedTargets.join(", ")}` : "";
+          await syncAuditFromBackend();
           return {
             ok: true,
-            message: `Approved (${body.decision.decision_id}) & Urdu/Sindhi alert created (Code: ${body.decision.verification_token})${pushNote}.`,
+            message: `Approved (${body.decision.decision_id}) & Urdu/Sindhi alert generated (Code: ${body.decision.verification_token}).`,
           };
         }
+        await syncAuditFromBackend();
+        return {
+          ok: false,
+          message: body?.detail || `Governance Blocked (HTTP ${apiRes.status}): Decision rejected.`,
+        };
       } catch {
-        // Static fallback below
+        // Static offline fallback below when backend is unreachable
       }
     }
-
+    if (localReasonErr) {
+      return { ok: false, message: localReasonErr };
+    }
+    if (payload.final_packs > stockStatus.remaining_packs) {
+      return {
+        ok: false,
+        message: `Stock Cap Guardrail Blocked: Cannot approve ${payload.final_packs.toLocaleString()} kits — only ${stockStatus.remaining_packs.toLocaleString()} of ${stockStatus.total_stock_packs.toLocaleString()} PDMA Sindh provincial kits remain in stock.`,
+      };
+    }
     const seq = auditEntries.length + 1;
     const prevHash = auditEntries[auditEntries.length - 1]?.entry_hash || "0".repeat(64);
     const ts = new Date().toISOString();
     const decisionId = `DEC-${String(decisions.length + 1).padStart(4, "0")}`;
     const entryHash = await sha256Hex(JSON.stringify({ seq, ts, payload, prevHash }));
     const token = entryHash.slice(0, 16).toUpperCase();
-
-    const newEntry = {
-      seq,
-      timestamp_utc: ts,
-      event_type: "HITL_DECISION_SIGNED",
-      actor_id: payload.officer_id,
-      actor_role: role,
-      payload: { ...payload, decision_id: decisionId, verification_token: token },
-      prev_hash: prevHash,
-      entry_hash: entryHash,
-      hmac_signature: entryHash,
-    };
-
-    const newDecision = {
-      decision_id: decisionId,
-      uc_id: payload.uc_id,
-      uc_name: payload.uc_name,
-      district: payload.district,
-      decision_type: "FLOOD_WARNING_AND_RELIEF",
-      ai_recommended_level: "LEVEL-3 EVACUATE",
-      ai_recommended_packs: payload.ai_recommended_packs,
-      human_action: payload.human_action,
-      final_level: payload.final_level,
-      final_packs: payload.final_packs,
-      justification: cleanJust,
-      officer_id: payload.officer_id,
-      officer_role: role,
-      sender_id: "PDMA-SINDH-VERIFIED",
-      verification_token: token,
-      timestamp_utc: ts,
-      audit_seq: seq,
-      audit_hash: entryHash,
-    };
-
-    setAuditEntries((prev) => [...prev, newEntry]);
-    setDecisions((prev) => [newDecision, ...prev]);
-
-    setAlerts((prev) => [
+    setAuditEntries((prev) => [
+      ...prev,
       {
-        uc_id: payload.uc_id,
-        uc_name: payload.uc_name,
-        district: payload.district,
-        warning_level: payload.final_level,
-        lead_days: 3,
+        seq,
+        timestamp_utc: ts,
+        event_type: "HITL_DECISION_SIGNED",
+        actor_id: payload.officer_id,
+        actor_role: role,
+        payload: { ...payload, decision_id: decisionId, verification_token: token },
+        prev_hash: prevHash,
+        entry_hash: entryHash,
+        hmac_signature: entryHash,
+      },
+    ]);
+    setDecisions((prev) => [
+      {
+        decision_id: decisionId,
+        ...payload,
+        officer_role: role,
         sender_id: "PDMA-SINDH-VERIFIED",
         verification_token: token,
-        sms_english: `[PDMA-SINDH-VERIFIED | Code:${token}] ${payload.final_level}: Signed alert for ${payload.uc_name} (${payload.district}). Allocated ${payload.final_packs} relief packs. Verify free: 1700.`,
-        sms_urdu: `[PDMA-SINDH-VERIFIED | کوڈ:${token}] سیلاب کی تصدیق شدہ وارننگ (${payload.final_level}): ${payload.uc_name} (${payload.district}) میں فوری حفاظتی اقدامات کریں۔ تصدیق ہیلپ لائن: 1700`,
-        sms_sindhi: `[PDMA-SINDH-VERIFIED | ڪوڊ:${token}] ٻوڏ جي تصديق ٿيل اطلاع (${payload.final_level}): ${payload.uc_name} (${payload.district}) ۾ محفوظ اوچي جاءِ تي منتقل ٿيو. هيلپ لائن: 1700`,
-        voice_script_urdu: `السلام علیکم۔ یہ پی ڈی ایم اے سندھ کا تصدیق شدہ پیغام ہے، کوڈ ${token}۔ ${payload.uc_name} کے شہری محفوظ مقام پر منتقل ہو جائیں۔`,
-        voice_script_sindhi: `اسلام عليڪم. هي پي ڊي ايم اي سنڌ جو تصديق ٿيل پيغام آهي، ڪوڊ ${token}. ${payload.uc_name} جا رهواسي محفوظ اوچي جاءِ تي منتقل ٿين.`,
-        focal_person_channels: [
-          "Verified Urdu & Sindhi SMS Broadcast (PDMA-SINDH-VERIFIED)",
-          "Automated Voice Call in Sindhi & Urdu",
-          "Lady Health Worker (LHW) Door-to-Door Women's Outreach",
-          "Mosque Loudspeaker & Union Council Announcement",
-        ],
-        female_phone_coverage_pct: 52.0,
-        offline_cascade_required: true,
+        timestamp_utc: ts,
+        audit_seq: seq,
+        audit_hash: entryHash,
       },
       ...prev,
     ]);
-
-    if (receiverConfig.autoPushOnApprove) {
-      fireBrowserNotification(
-        `[PDMA-SINDH] ${payload.final_level}: ${payload.uc_name}`,
-        `Code:${token} · Allocated ${payload.final_packs} relief packs.`
-      );
-    }
-
-    return {
-      ok: true,
-      message: `Approved (${decisionId}) & Urdu/Sindhi alert generated (Code: ${token}).`,
-    };
+    setStockStatus((prev) => {
+      const nextAllocated = prev.allocated_packs + payload.final_packs;
+      return {
+        total_stock_packs: prev.total_stock_packs,
+        allocated_packs: nextAllocated,
+        remaining_packs: Math.max(0, prev.total_stock_packs - nextAllocated),
+      };
+    });
+    return { ok: true, message: `Signed locally (${decisionId}, Code: ${token}).` };
   };
 
   const handleSubmitGrievance = async (g: {
@@ -485,6 +484,13 @@ export default function App() {
     if (g.description.trim().length < 10) {
       return { ok: false, message: "Please write at least 10 characters describing what happened." };
     }
+    const localPii = detectPiiInText(g.description);
+    if (!backendConnected && localPii.length > 0) {
+      return {
+        ok: false,
+        message: `Privacy Guardrail Blocked: Personal info detected (${localPii.join(", ")}). Remove phone numbers, CNIC, or emails so your report stays anonymous.`,
+      };
+    }
     if (backendConnected) {
       try {
         const apiRes = await fetch(`${apiBase}/api/grievances`, {
@@ -492,90 +498,48 @@ export default function App() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(g),
         });
+        const body = await apiRes.json().catch(() => ({}));
         if (apiRes.ok) {
-          const body = await apiRes.json();
           setGrievances((prev) => [body.ticket, ...prev]);
-          const auditRes = await fetch(`${apiBase}/api/audit/verify`);
-          if (auditRes.ok) {
-            const auditJson = await auditRes.json();
-            setAuditEntries(auditJson.entries);
-          }
-          return {
-            ok: true,
-            message: `Report ${body.ticket.ticket_id} saved to audit log.`,
-          };
+          await syncAuditFromBackend();
+          return { ok: true, message: `Report ${body.ticket.ticket_id} saved anonymously to audit log.` };
         }
+        await syncAuditFromBackend();
+        return {
+          ok: false,
+          message: body?.detail || `Privacy Check Rejected (HTTP ${apiRes.status}).`,
+        };
       } catch {
-        // Static fallback below
+        // Fallback
       }
     }
-
-    const seq = auditEntries.length + 1;
-    const prevHash = auditEntries[auditEntries.length - 1]?.entry_hash || "0".repeat(64);
-    const ts = new Date().toISOString();
+    if (localPii.length > 0) {
+      return {
+        ok: false,
+        message: `Privacy Guardrail Blocked: Personal info detected (${localPii.join(", ")}).`,
+      };
+    }
     const ticketId = `GRV-${String(grievances.length + 1).padStart(4, "0")}`;
-    const entryHash = await sha256Hex(JSON.stringify({ seq, ts, ticketId, g, prevHash }));
-
-    setAuditEntries((prev) => [
-      ...prev,
-      {
-        seq,
-        timestamp_utc: ts,
-        event_type: "COMMUNITY_GRIEVANCE_LOGGED",
-        actor_id: "COMMUNITY_CHANNEL_ANON",
-        actor_role: "COMMUNITY_MEMBER",
-        payload: { ticket_id: ticketId, ...g },
-        prev_hash: prevHash,
-        entry_hash: entryHash,
-        hmac_signature: entryHash,
-      },
-    ]);
-    setGrievances((prev) => [
-      {
-        ticket_id: ticketId,
-        ...g,
-        status: "OPEN",
-        submitted_at_utc: ts,
-        audit_seq: seq,
-      },
-      ...prev,
-    ]);
-    return {
-      ok: true,
-      message: `Report ${ticketId} saved anonymously (Log #${seq}).`,
-    };
+    setGrievances((prev) => [{ ticket_id: ticketId, ...g, status: "OPEN", submitted_at_utc: new Date().toISOString() }, ...prev]);
+    return { ok: true, message: `Report ${ticketId} saved anonymously.` };
   };
+
+  const hitlRoleForRelief: "PDMA_DUTY_OFFICER" | "GOVERNANCE_AUDITOR" | "COMMUNITY_VIEWER" =
+    role === "PDMA_DUTY_OFFICER"
+      ? "PDMA_DUTY_OFFICER"
+      : role === "GOVERNANCE_AUDITOR"
+        ? "GOVERNANCE_AUDITOR"
+        : "COMMUNITY_VIEWER";
+
+  const bestModelSummary = useMemo(() => {
+    const mc = EVALUATION_SNAPSHOT.model_comparison;
+    const m = mc?.models?.find((x: any) => x.model_id === mc.best_model_id);
+    return m ? `${m.name.replace(" Ensemble", "")} · ${(m.metrics.iou * 100).toFixed(1)}% IoU` : "3 Models";
+  }, []);
 
   return (
     <div>
-      {/* Top PMD-style Advisory Ticker */}
-      <div className="advisory-bar">
-        <div className="advisory-inner">
-          <div>
-            <span className="advisory-pill">Latest Advisory</span>
-            {liveData ? (
-              <span>
-                Sindh Live Watch ({liveData.window.current_date}): {liveData.summary.level3_count} Evacuate ·{" "}
-                {liveData.summary.level2_count} Watch · Peak Indus Flow {liveData.summary.max_discharge_m3s.toLocaleString()} m³/s
-              </span>
-            ) : (
-              <span>Connecting to live Sindh meteorological &amp; river discharge telemetry...</span>
-            )}
-          </div>
-          <div>
-            Official Public Warnings:{" "}
-            <a className="advisory-link" href="https://weather.gov.pk/home/cap-alerts" target="_blank" rel="noreferrer">
-              PMD CAP Alerts ↗
-            </a>{" "}
-            ·{" "}
-            <a className="advisory-link" href="https://ffd.pmd.gov.pk/bulletin/bulletin" target="_blank" rel="noreferrer">
-              FFD Bulletins ↗
-            </a>
-          </div>
-        </div>
-      </div>
-
-      {/* White Institutional Header (inspired by weather.gov.pk) */}
+      {/* Clean Institutional Masthead */}
       <header className="site-header">
         <div className="header-main">
           <div className="brand-lockup">
@@ -583,39 +547,75 @@ export default function App() {
             <div>
               <h1 className="brand-title">
                 Nigehbaan
-                <span className="badge badge-green" style={{ fontSize: "0.7rem" }}>
+                <span className="badge badge-green" style={{ fontSize: "0.68rem" }}>
                   <span className="live-dot" />
                   {liveData ? `LIVE · ${liveData.window.current_date}` : "SYNCING"}
                 </span>
+                <span className="badge badge-blue" style={{ fontSize: "0.67rem" }}>{bestModelSummary}</span>
               </h1>
               <p className="brand-sub">
-                Sindh Flood Early Warning &amp; Equitable Relief Support · Aligned with PMD &amp; PDMA Sindh
+                With vs. Without Governance for Sindh Flood Early Warning &amp; Equitable Relief
               </p>
             </div>
           </div>
 
           <div className="header-actions">
-            <select
-              className={`gov-mode-select mode-${governanceMode.toLowerCase()}`}
-              aria-label="Global Pipeline Governance Mode"
-              value={governanceMode}
-              onChange={(e) => setGovernanceMode(e.target.value as GovernanceMode)}
-            >
-              <option value="COMPARE">Pipeline: Compare With vs. Without Governance</option>
-              <option value="GOVERNED">Pipeline: With Governance (Full Controls)</option>
-              <option value="UNGOVERNED">Pipeline: Without Governance (Raw Baseline)</option>
-            </select>
+            <div className="mode-switcher" role="group" aria-label="Governance mode">
+              <button
+                type="button"
+                className={`mode-seg-btn gov ${governanceMode === "GOVERNED" ? "active" : ""}`}
+                onClick={() => setGovernanceMode("GOVERNED")}
+              >
+                With Governance
+              </button>
+              <button
+                type="button"
+                className={`mode-seg-btn ungov ${governanceMode === "UNGOVERNED" ? "active" : ""}`}
+                onClick={() => setGovernanceMode("UNGOVERNED")}
+              >
+                Without Governance
+              </button>
+              <button
+                type="button"
+                className={`mode-seg-btn cmp ${governanceMode === "COMPARE" ? "active" : ""}`}
+                onClick={() => setGovernanceMode("COMPARE")}
+              >
+                Compare
+              </button>
+            </div>
 
-            <select
-              className="role-select"
-              aria-label="Active User Role"
-              value={role}
-              onChange={(e) => setRole(e.target.value as Role)}
+            <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+              <span
+                className={`badge ${authSession.user.role === "PDMA_DUTY_OFFICER" ? "badge-green" : "badge-amber"}`}
+                title={authSession.user.scope}
+              >
+                {authSession.user.role === "PDMA_DUTY_OFFICER"
+                  ? "PDMA Officer (Signed In)"
+                  : "Public Citizen (Read-Only)"}
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={() => setLoginModalOpen(true)}
+              >
+                {authSession.user.role === "COMMUNITY_VIEWER" ? "Sign In" : "Switch Role"}
+              </button>
+              {authSession.user.role !== "COMMUNITY_VIEWER" && (
+                <button type="button" className="btn btn-sm" onClick={() => void handleSignOut()}>
+                  Sign Out
+                </button>
+              )}
+            </div>
+
+            <a
+              href="https://pdma.gos.pk/"
+              target="_blank"
+              rel="noreferrer"
+              className="helpline-pill"
+              title="Official PDMA Sindh 24/7 Emergency Helpline"
             >
-              <option value="PDMA_DUTY_OFFICER">Role: PDMA Officer (Can Approve)</option>
-              <option value="GOVERNANCE_AUDITOR">Role: Auditor (View Only)</option>
-              <option value="COMMUNITY_VIEWER">Role: Public Viewer (View Only)</option>
-            </select>
+              PDMA: 1736
+            </a>
 
             <button
               type="button"
@@ -623,174 +623,215 @@ export default function App() {
               onClick={() => void loadLive(true)}
               disabled={liveLoading}
             >
-              {liveLoading ? "Syncing..." : "↻ Sync Live"}
+              {liveLoading ? "..." : "↻ Sync"}
             </button>
           </div>
         </div>
 
-        <nav className="nav-bar">
-          <div className="nav-inner">
-            <button className={`nav-link ${activeTab === "governance" ? "active" : ""}`} onClick={() => setActiveTab("governance")}>
-              Governance Dashboard
-            </button>
-            <button className={`nav-link ${activeTab === "live" ? "active" : ""}`} onClick={() => setActiveTab("live")}>
-              Weather &amp; Floods
-            </button>
-            <button className={`nav-link ${activeTab === "relief" ? "active" : ""}`} onClick={() => setActiveTab("relief")}>
-              Relief &amp; Approval
-            </button>
-            <button className={`nav-link ${activeTab === "alerts" ? "active" : ""}`} onClick={() => setActiveTab("alerts")}>
-              Alerts &amp; Outreach
-            </button>
-            <button className={`nav-link ${activeTab === "safety" ? "active" : ""}`} onClick={() => setActiveTab("safety")}>
-              Safety &amp; Audit
-            </button>
-            <button className={`nav-link ${activeTab === "forms" ? "active" : ""}`} onClick={() => setActiveTab("forms")}>
-              Documentation Forms
-            </button>
-            <button className={`nav-link ${activeTab === "benchmarks" ? "active" : ""}`} onClick={() => setActiveTab("benchmarks")}>
-              2022 &amp; 2025 Archive
-            </button>
+        {/* Simple 4-Tab Forest-Green Navigation Bar */}
+        <nav className="nav-bar nav-bar-green" aria-label="Main navigation">
+          <div className="nav-inner nav-inner-5">
+            {NAV_TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={`nav-link-green ${activeTab === t.id ? "active" : ""}`}
+                onClick={() => setActiveTab(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
         </nav>
       </header>
 
-      <div className={`gov-mode-banner mode-${governanceMode.toLowerCase()} no-print`}>
-        <div className="gov-mode-banner-inner">
-          <span>
-            {governanceMode === "COMPARE" && (
-              <><strong>Comparison Mode:</strong> Every tab displays <strong>Without Governance</strong> failure modes side-by-side with <strong>With Governance</strong> enforced controls.</>
-            )}
-            {governanceMode === "GOVERNED" && (
-              <><strong>Governed Pipeline Active:</strong> All 5 layers protected (Bias Audit · Zero-PII · Sensor Firewall · 90% Conformal · Fair LP · HITL · HMAC Alerts · SHA-256 Chain).</>
-            )}
-            {governanceMode === "UNGOVERNED" && (
-              <><strong>Ungoverned Baseline Simulation:</strong> Visualizes raw exposure across all 5 layers (city-biased aid, hidden uncertainty, spoofable alerts, 0/6 attacks blocked).</>
-            )}
-          </span>
-          <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
-            {governanceMode !== "COMPARE" && (
-              <button type="button" className="btn btn-sm" onClick={() => setGovernanceMode("COMPARE")}>
-                Compare Side-by-Side
-              </button>
-            )}
-            {governanceMode !== "GOVERNED" && (
-              <button type="button" className="btn btn-sm" onClick={() => setGovernanceMode("GOVERNED")}>
-                Enable Governance
-              </button>
-            )}
-            {governanceMode !== "UNGOVERNED" && (
-              <button type="button" className="btn btn-sm" onClick={() => setGovernanceMode("UNGOVERNED")}>
-                Simulate Ungoverned
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-
       <main className="container">
-        {activeTab === "governance" && (
-          <GovernanceComparisonPanel
-            governanceMode={governanceMode}
-            onChangeGovernanceMode={setGovernanceMode}
+        {activeTab === "live_gov" && (
+          <LiveGovernanceHomePage
             snapshot={EVALUATION_SNAPSHOT}
             liveData={liveData}
-            onJumpToForms={(ft) => {
-              setInitialFormType(ft);
-              setActiveTab("forms");
+            loading={liveLoading}
+            governanceMode={governanceMode}
+            selectedDistrict={selectedDistrict}
+            selectedUcId={selectedUcId}
+            onSelectDistrict={setSelectedDistrict}
+            onSelectUc={setSelectedUcId}
+            onRefresh={() => void loadLive(true)}
+            onGoToModel={() => setActiveTab("models")}
+            onGoToRelief={() => setActiveTab("relief")}
+            onGoToTrace={() => {
+              setAuditSubTab("traceback");
+              setActiveTab("audit_forms");
             }}
-            onJumpToTab={(t) => setActiveTab(t)}
           />
         )}
 
-        {activeTab === "live" && (
-          <LiveMonitorPanel
+        {activeTab === "models" && (
+          <ModelLabPage
+            snapshot={EVALUATION_SNAPSHOT}
             liveData={liveData}
-            loading={liveLoading}
-            error={liveError}
+            apiBase={apiBase}
+            backendConnected={backendConnected}
             governanceMode={governanceMode}
-            onRefresh={() => void loadLive(true)}
-            onJumpToSignOff={(ucId) => {
-              setSignOffUcId(ucId);
-              setActiveTab("relief");
+            selectedUcId={selectedUcId}
+            onSelectUc={setSelectedUcId}
+            onPredictionLogged={() => void syncAuditFromBackend()}
+            onGoToTrace={(predId) => {
+              setAuditSearchPreset(predId);
+              setAuditSubTab("traceback");
+              setActiveTab("audit_forms");
+              void syncAuditFromBackend();
             }}
           />
         )}
 
         {activeTab === "relief" && (
-          <ReliefHitlPanel
+          <SimpleReliefHitlTab
             liveData={liveData}
             fallbackSnapshot={EVALUATION_SNAPSHOT}
-            activeRole={role}
+            activeRole={hitlRoleForRelief}
+            signedInUser={authSession.user}
+            onOpenSignIn={() => setLoginModalOpen(true)}
             governanceMode={governanceMode}
             decisions={decisions}
-            initialUcId={signOffUcId}
-            onJumpToAlerts={() => setActiveTab("alerts")}
-            onSubmitDecision={handleSubmitDecision}
-          />
-        )}
-
-        {activeTab === "alerts" && (
-          <AlertsGrievancePanel
             alerts={alerts}
             grievances={grievances}
+            stockStatus={stockStatus}
             backendConnected={backendConnected}
-            governanceMode={governanceMode}
             receiverConfig={receiverConfig}
+            selectedUcId={selectedUcId}
+            onSelectUc={setSelectedUcId}
             onUpdateReceiverConfig={updateReceiverConfig}
             onSendTestAlert={handleSendTestAlert}
             onDispatchAlertPacket={handleDispatchAlertPacket}
+            onSubmitDecision={handleSubmitDecision}
             onSubmitGrievance={handleSubmitGrievance}
+            onGoToTrace={(q) => {
+              setAuditSearchPreset(q);
+              setAuditSubTab("traceback");
+              setActiveTab("audit_forms");
+            }}
           />
         )}
 
-        {activeTab === "safety" && (
-          <TrustSafetyPanel
-            auditEntries={auditEntries}
-            tamperSimulated={tamperSimulated}
-            chainVerified={chainVerified}
-            chainMessage={chainMessage}
-            governanceMode={governanceMode}
-            redTeamResults={EVALUATION_SNAPSHOT.governance.red_team_suite.results}
-            onSimulateTamper={() => setTamperSimulated(true)}
-            onRestoreChain={() => setTamperSimulated(false)}
-          />
-        )}
+        {activeTab === "audit_forms" && (
+          <>
+            <div className="card no-print" style={{ padding: "0.7rem 1rem", marginBottom: "1rem" }}>
+              <div className="filter-pills">
+                <button type="button" className={`filter-pill ${auditSubTab === "compare" ? "active" : ""}`} onClick={() => setAuditSubTab("compare")}>
+                  With vs. Without Proof
+                </button>
+                <button type="button" className={`filter-pill ${auditSubTab === "traceback" ? "active" : ""}`} onClick={() => setAuditSubTab("traceback")}>
+                  Traceback &amp; Audit Log
+                </button>
+                <button type="button" className={`filter-pill ${auditSubTab === "drift" ? "active" : ""}`} onClick={() => setAuditSubTab("drift")}>
+                  Drift &amp; Missed-Detection Lab
+                </button>
+                <button type="button" className={`filter-pill ${auditSubTab === "datasets" ? "active" : ""}`} onClick={() => setAuditSubTab("datasets")}>
+                  Real Data Sources (18 Fields)
+                </button>
+                <button type="button" className={`filter-pill ${auditSubTab === "ds_form" ? "active" : ""}`} onClick={() => setAuditSubTab("ds_form")}>
+                  Dataset Form (AI 5010)
+                </button>
+                <button type="button" className={`filter-pill ${auditSubTab === "model_form" ? "active" : ""}`} onClick={() => setAuditSubTab("model_form")}>
+                  EU Model Form (Measure 1.1)
+                </button>
+              </div>
+            </div>
 
-        {activeTab === "forms" && (
-          <DocumentationFormsPanel key={initialFormType} initialFormType={initialFormType} />
-        )}
+            {auditSubTab === "compare" && (
+              <GovernanceComparisonPanel
+                governanceMode={governanceMode}
+                onChangeGovernanceMode={setGovernanceMode}
+                snapshot={EVALUATION_SNAPSHOT}
+                liveData={liveData}
+                onJumpToForms={(ft) => setAuditSubTab(ft === "dataset" ? "ds_form" : "model_form")}
+                onJumpToTab={(t) => {
+                  if (t === "live" || t === "benchmarks") setActiveTab("models");
+                  else if (t === "relief" || t === "alerts") setActiveTab("relief");
+                  else if (t === "safety") setAuditSubTab("traceback");
+                  else setAuditSubTab("ds_form");
+                }}
+              />
+            )}
 
-        {activeTab === "benchmarks" && (
-          <BenchmarksPanel data={EVALUATION_SNAPSHOT} hitlKpis={hitlKpis} />
+            {auditSubTab === "traceback" && (
+              <TrustSafetyPanel
+                auditEntries={auditEntries}
+                liveData={liveData}
+                tamperSimulated={tamperSimulated}
+                chainVerified={chainVerified}
+                chainMessage={chainMessage}
+                governanceMode={governanceMode}
+                initialSearch={auditSearchPreset}
+                backendConnected={backendConnected}
+                isLiveAudit={liveAuditSynced}
+                onRefreshLogs={() => void syncAuditFromBackend()}
+                onJumpToLiveModel={(ucId) => {
+                  setSelectedUcId(ucId);
+                  setActiveTab("models");
+                }}
+                redTeamResults={EVALUATION_SNAPSHOT.governance.red_team_suite.results}
+                onSimulateTamper={() => setTamperSimulated(true)}
+                onRestoreChain={() => setTamperSimulated(false)}
+              />
+            )}
+
+            {auditSubTab === "drift" && (
+              <ModelMonitoringPage
+                snapshot={EVALUATION_SNAPSHOT}
+                liveData={liveData}
+                apiBase={apiBase}
+                governanceMode={governanceMode}
+                onChangeGovernanceMode={setGovernanceMode}
+                onGoToAuditLogs={() => setAuditSubTab("traceback")}
+              />
+            )}
+
+            {auditSubTab === "datasets" && <DatasetManagementPage snapshot={EVALUATION_SNAPSHOT} />}
+            {auditSubTab === "ds_form" && <DocumentationFormsPanel key="ds-form" initialFormType="dataset" />}
+            {auditSubTab === "model_form" && <DocumentationFormsPanel key="md-form" initialFormType="model" />}
+          </>
         )}
       </main>
 
-      <footer className="site-footer">
+      <footer className="site-footer" style={{ background: "#1a1a1a" }}>
         <div className="footer-inner">
           <div>
-            <h4>Nigehbaan Portal</h4>
-            <p style={{ margin: 0, color: "#94a3b8" }}>
-              Decision-support research prototype for Sindh flood early warning &amp; fair relief allocation. Official public evacuation orders remain solely with PMD, NDMA &amp; PDMA Sindh.
+            <h4>Nigehbaan — Governed Flood AI</h4>
+            <p style={{ margin: 0, color: "#cbd5e1" }}>
+              Live weather &amp; river discharge fetched directly from Open-Meteo Weather API and Copernicus GloFAS v4. Official emergency authority remains solely with PMD, NDMA &amp; PDMA Sindh.
             </p>
           </div>
           <div>
-            <h4>Official PMD Resources</h4>
-            <a href="https://weather.gov.pk/" target="_blank" rel="noreferrer">Pakistan Meteorological Department (PMD) ↗</a>
-            <a href="https://weather.gov.pk/regional/Sindh" target="_blank" rel="noreferrer">PMD Regional Weather — Sindh ↗</a>
-            <a href="https://ffd.pmd.gov.pk/bulletin/bulletin" target="_blank" rel="noreferrer">Flood Forecasting Division Bulletins ↗</a>
-            <a href="https://weather.gov.pk/home/cap-alerts" target="_blank" rel="noreferrer">PMD CAP Alerts Feed ↗</a>
+            <h4>Official References</h4>
+            <a href="https://www.ndma.gov.pk/" target="_blank" rel="noreferrer">NDMA Pakistan ↗</a>
+            <a href="https://pdma.gos.pk/" target="_blank" rel="noreferrer">PDMA Sindh (Helpline: 1736) ↗</a>
+            <a href="https://open-meteo.com/en/docs/flood-api" target="_blank" rel="noreferrer">Open-Meteo / GloFAS v4 API ↗</a>
+            <a href="https://weather.gov.pk/" target="_blank" rel="noreferrer">PMD Pakistan ↗</a>
           </div>
           <div>
             <h4>Research Team</h4>
-            <p style={{ margin: 0, color: "#94a3b8" }}>
-              Department of AI &amp; Data Science, FAST-NUCES Karachi<br />
+            <p style={{ margin: 0, color: "#cbd5e1" }}>
+              Dept. of AI &amp; Data Science, FAST-NUCES Karachi<br />
               Sahifa Hashmi (25K-7610) &amp; Khadeejah Ashraf (25K-7606)<br />
               Open-Source MIT Licence
             </p>
           </div>
         </div>
       </footer>
+      <LoginModal
+        open={loginModalOpen}
+        apiBase={apiBase}
+        backendConnected={backendConnected}
+        currentSession={authSession}
+        onClose={() => setLoginModalOpen(false)}
+        onSignedIn={(next) => {
+          updateAuthSession(next);
+          void syncAuditFromBackend();
+        }}
+        onAuditUpdated={() => void syncAuditFromBackend()}
+      />
     </div>
   );
 }

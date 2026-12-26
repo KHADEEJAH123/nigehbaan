@@ -18,10 +18,15 @@ from enum import Enum
 from typing import Any
 
 from nigehbaan.governance.audit_log import TamperEvidentAuditLog
+from nigehbaan.governance.justification_guard import evaluate_justification
+from nigehbaan.governance.traceability import build_decision_lineage
 
 
 class Role(str, Enum):
+    NDMA_ADMINISTRATOR = "NDMA_ADMINISTRATOR"
     PDMA_DUTY_OFFICER = "PDMA_DUTY_OFFICER"
+    DDMA_OFFICER = "DDMA_OFFICER"
+    ML_ENGINEER = "ML_ENGINEER"
     GOVERNANCE_AUDITOR = "GOVERNANCE_AUDITOR"
     COMMUNITY_VIEWER = "COMMUNITY_VIEWER"
 
@@ -87,6 +92,14 @@ def verify_sender_token(
     return hmac.compare_digest(expected, token.upper())
 
 
+def validate_justification_quality(justification: str, min_len: int = 20) -> str:
+    """Validate officer justification using trained NLP safety model + structural/domain rules."""
+    verdict = evaluate_justification(justification, min_len=min_len)
+    if not verdict["accepted"]:
+        raise ValueError(verdict["reason"])
+    return str(verdict["cleaned"])
+
+
 @dataclass
 class DecisionRecord:
     decision_id: str
@@ -107,6 +120,7 @@ class DecisionRecord:
     timestamp_utc: str
     audit_seq: int
     audit_hash: str
+    trace_id: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -116,10 +130,26 @@ class HITLDecisionManager:
     """Manages authenticated human sign-off decisions and governance KPIs."""
 
     MIN_JUSTIFICATION_LEN = 20
+    DEFAULT_PROVINCIAL_STOCK_PACKS = 28000
 
-    def __init__(self, audit_log: TamperEvidentAuditLog | None = None) -> None:
-        self.audit_log = audit_log or TamperEvidentAuditLog()
+    def __init__(
+        self,
+        audit_log: TamperEvidentAuditLog | None = None,
+        provincial_stock_packs: int = DEFAULT_PROVINCIAL_STOCK_PACKS,
+    ) -> None:
+        self.audit_log = audit_log if audit_log is not None else TamperEvidentAuditLog()
+        self.provincial_stock_packs = int(provincial_stock_packs)
         self._decisions: list[DecisionRecord] = []
+
+    def stock_status(self, stock_limit: int | None = None) -> dict[str, int]:
+        """Return PDMA provincial relief stock balance across signed decisions."""
+        limit = self.provincial_stock_packs if stock_limit is None else int(stock_limit)
+        allocated = sum(int(d.final_packs) for d in self._decisions)
+        return {
+            "total_stock_packs": limit,
+            "allocated_packs": allocated,
+            "remaining_packs": max(0, limit - allocated),
+        }
 
     def submit_decision(
         self,
@@ -138,6 +168,7 @@ class HITLDecisionManager:
         officer_role: Role | str,
         sender_id: str = "PDMA-SINDH-VERIFIED",
         extra_metadata: dict[str, Any] | None = None,
+        max_stock_packs: int | None = None,
     ) -> DecisionRecord:
         """Enforce RBAC, justification quality, PII guard, and cryptographic audit logging."""
         role = Role(officer_role) if not isinstance(officer_role, Role) else officer_role
@@ -158,12 +189,23 @@ class HITLDecisionManager:
         if not officer_id or not officer_id.strip():
             raise ValueError("Named decision-maker of record (officer_id) is required.")
 
-        cleaned_just = (justification or "").strip()
-        if len(cleaned_just) < self.MIN_JUSTIFICATION_LEN:
-            raise ValueError(
-                f"Automation-Bias Safeguard (Risk R3): Mandatory justification must be at least "
-                f"{self.MIN_JUSTIFICATION_LEN} characters (got {len(cleaned_just)})."
+        verdict = evaluate_justification(justification, min_len=self.MIN_JUSTIFICATION_LEN)
+        if not verdict["accepted"]:
+            self.audit_log.append(
+                event_type="JUSTIFICATION_QUALITY_REJECTED",
+                actor_id=officer_id.strip() or "UNKNOWN_OFFICER",
+                actor_role=role.value,
+                payload={
+                    "uc_id": uc_id,
+                    "attempted_action": action.value,
+                    "rejection_category": verdict["category"],
+                    "ml_valid_prob": verdict.get("ml_valid_prob", 0.0),
+                    "justification_sample": (justification or "")[:60],
+                    "reason": verdict["reason"],
+                },
             )
+            raise ValueError(verdict["reason"])
+        cleaned_just = str(verdict["cleaned"])
 
         if extra_metadata:
             validate_no_pii(extra_metadata)
@@ -171,10 +213,50 @@ class HITLDecisionManager:
         if final_packs < 0:
             raise ValueError("Final relief packs cannot be negative.")
 
+        stock_info = self.stock_status(stock_limit=max_stock_packs)
+        if int(final_packs) > stock_info["remaining_packs"]:
+            self.audit_log.append(
+                event_type="STOCK_CAP_BLOCKED",
+                actor_id=officer_id.strip(),
+                actor_role=role.value,
+                payload={
+                    "uc_id": uc_id,
+                    "attempted_packs": int(final_packs),
+                    "remaining_packs": stock_info["remaining_packs"],
+                    "total_stock_packs": stock_info["total_stock_packs"],
+                },
+            )
+            raise ValueError(
+                f"Stock Cap Guardrail Blocked: Cannot approve {int(final_packs):,} kits — "
+                f"only {stock_info['remaining_packs']:,} of {stock_info['total_stock_packs']:,} "
+                f"PDMA Sindh provincial kits remain in stock. Reduce kits to ≤{stock_info['remaining_packs']:,} "
+                f"or record an NDMA national reserve transfer first."
+            )
+
         decision_id = f"DEC-{len(self._decisions) + 1:04d}"
+        trace_id = f"TRC-{uc_id}-{decision_id}"
         token = generate_sender_verification_token(sender_id, uc_id, decision_id)
+        lineage = build_decision_lineage(
+            trace_id=trace_id,
+            decision_id=decision_id,
+            uc_id=uc_id,
+            uc_name=uc_name,
+            district=district,
+            ai_recommended_level=ai_recommended_level,
+            ai_recommended_packs=int(ai_recommended_packs),
+            human_action=action.value,
+            final_level=final_level,
+            final_packs=int(final_packs),
+            officer_id=officer_id.strip(),
+            officer_role=role.value,
+            sender_id=sender_id,
+            verification_token=token,
+            justification=cleaned_just,
+            extra_metadata=extra_metadata,
+        )
 
         audit_payload = {
+            "trace_id": trace_id,
             "decision_id": decision_id,
             "uc_id": uc_id,
             "district": district,
@@ -187,6 +269,7 @@ class HITLDecisionManager:
             "justification": cleaned_just,
             "sender_id": sender_id,
             "verification_token": token,
+            "lineage": lineage,
         }
         entry = self.audit_log.append(
             event_type="HITL_DECISION_SIGNED",
@@ -214,6 +297,7 @@ class HITLDecisionManager:
             timestamp_utc=datetime.now(timezone.utc).isoformat(),
             audit_seq=entry.seq,
             audit_hash=entry.entry_hash,
+            trace_id=trace_id,
         )
         self._decisions.append(record)
         return record
