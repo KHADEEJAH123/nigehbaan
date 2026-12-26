@@ -8,6 +8,7 @@ import { TrustSafetyPanel } from "./components/TrustSafetyPanel";
 import { BenchmarksPanel } from "./components/BenchmarksPanel";
 
 const RECEIVER_STORAGE_KEY = "nigehbaan_receiver_v1";
+const DEFAULT_BACKEND_URL = "https://nigehbaan-api-ocat.onrender.com";
 
 function loadReceiverConfig(): ReceiverConfig {
   try {
@@ -15,7 +16,7 @@ function loadReceiverConfig(): ReceiverConfig {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<ReceiverConfig>;
       return {
-        backendUrl: parsed.backendUrl || "",
+        backendUrl: parsed.backendUrl || DEFAULT_BACKEND_URL,
         ntfyTopic: parsed.ntfyTopic || "nigehbaan-sindh-live",
         webhookUrl: parsed.webhookUrl || "",
         telegramBotToken: parsed.telegramBotToken || "",
@@ -28,7 +29,7 @@ function loadReceiverConfig(): ReceiverConfig {
     // Ignore storage errors
   }
   return {
-    backendUrl: "",
+    backendUrl: DEFAULT_BACKEND_URL,
     ntfyTopic: "nigehbaan-sindh-live",
     webhookUrl: "",
     telegramBotToken: "",
@@ -92,11 +93,15 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    const probeBackend = async () => {
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    const probeBackend = async (attempt = 1) => {
       try {
         const res = await fetch(`${apiBase}/api/health`);
         if (!res.ok) {
           if (!cancelled) setBackendConnected(false);
+          if (!cancelled && attempt < 3 && apiBase.includes("onrender.com")) {
+            retryTimer = setTimeout(() => void probeBackend(attempt + 1), 5000);
+          }
           return;
         }
         const ct = res.headers.get("content-type") || "";
@@ -108,11 +113,15 @@ export default function App() {
         if (!cancelled) setBackendConnected(Boolean(json?.status === "ok" && json?.system));
       } catch {
         if (!cancelled) setBackendConnected(false);
+        if (!cancelled && attempt < 3 && apiBase.includes("onrender.com")) {
+          retryTimer = setTimeout(() => void probeBackend(attempt + 1), 5000);
+        }
       }
     };
     void probeBackend();
     return () => {
       cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
     };
   }, [apiBase]);
 

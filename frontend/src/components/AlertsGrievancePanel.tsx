@@ -252,7 +252,7 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
               <label>Backend API URL (Optional — e.g. Render URL or http://127.0.0.1:8000)</label>
               <input
                 type="url"
-                placeholder="https://nigehbaan-api.onrender.com"
+                placeholder="https://nigehbaan-api-ocat.onrender.com"
                 value={receiverConfig.backendUrl}
                 onChange={(e) => onUpdateReceiverConfig({ ...receiverConfig, backendUrl: e.target.value })}
               />
