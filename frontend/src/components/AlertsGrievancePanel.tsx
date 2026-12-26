@@ -249,7 +249,32 @@ export const AlertsGrievancePanel: React.FC<Props> = ({
         {showAdvancedChannels && (
           <div className="form-grid" style={{ marginTop: "0.5rem", paddingTop: "0.75rem", borderTop: "1px solid #d9e2ec" }}>
             <div className="field">
-              <label>Backend API URL (Optional — e.g. Render URL or http://127.0.0.1:8000)</label>
+              <label>
+                Backend API URL{" "}
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateReceiverConfig({
+                      ...receiverConfig,
+                      backendUrl: receiverConfig.backendUrl.includes("127.0.0.1")
+                        ? "https://nigehbaan-api-ocat.onrender.com"
+                        : "http://127.0.0.1:8000",
+                    })
+                  }
+                  style={{
+                    background: "none",
+                    border: "none",
+                    padding: 0,
+                    marginLeft: "0.4rem",
+                    color: "#175cd3",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    fontSize: "0.78rem",
+                  }}
+                >
+                  {receiverConfig.backendUrl.includes("127.0.0.1") ? "Use Cloud (Render)" : "Use Local (127.0.0.1:8000)"}
+                </button>
+              </label>
               <input
                 type="url"
                 placeholder="https://nigehbaan-api-ocat.onrender.com"

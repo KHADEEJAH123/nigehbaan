@@ -8,15 +8,25 @@ import { TrustSafetyPanel } from "./components/TrustSafetyPanel";
 import { BenchmarksPanel } from "./components/BenchmarksPanel";
 
 const RECEIVER_STORAGE_KEY = "nigehbaan_receiver_v1";
-const DEFAULT_BACKEND_URL = "https://nigehbaan-api-ocat.onrender.com";
+const RENDER_BACKEND_URL = "https://nigehbaan-api-ocat.onrender.com";
+const LOCAL_BACKEND_URL = "http://127.0.0.1:8000";
+const IS_LOCAL_HOST =
+  typeof window !== "undefined" &&
+  (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+const DEFAULT_BACKEND_URL = IS_LOCAL_HOST ? LOCAL_BACKEND_URL : RENDER_BACKEND_URL;
 
 function loadReceiverConfig(): ReceiverConfig {
   try {
     const raw = localStorage.getItem(RECEIVER_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<ReceiverConfig>;
+      const savedUrl = (parsed.backendUrl || "").trim();
+      const resolvedUrl =
+        !savedUrl || (IS_LOCAL_HOST && savedUrl === RENDER_BACKEND_URL)
+          ? DEFAULT_BACKEND_URL
+          : savedUrl;
       return {
-        backendUrl: parsed.backendUrl || DEFAULT_BACKEND_URL,
+        backendUrl: resolvedUrl,
         ntfyTopic: parsed.ntfyTopic || "nigehbaan-sindh-live",
         webhookUrl: parsed.webhookUrl || "",
         telegramBotToken: parsed.telegramBotToken || "",
