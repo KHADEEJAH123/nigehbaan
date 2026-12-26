@@ -154,6 +154,37 @@ export default function App() {
     }
   };
 
+  const summarizeBackendDispatch = (
+    deliveries: Array<{ channel?: string; target?: string; ok?: boolean; error?: string }>,
+    browserOk: boolean,
+    successPrefix: string
+  ): { ok: boolean; message: string } => {
+    const okTargets = deliveries.filter((d) => d.ok).map((d) => d.target);
+    const failed = deliveries.filter((d) => !d.ok);
+    const failedSummary = failed.map((d) => `${d.channel || d.target}: ${d.error || "failed"}`).join("; ");
+    if (okTargets.length > 0) {
+      const failNote = failed.length > 0 ? ` (Failed: ${failedSummary})` : "";
+      return {
+        ok: true,
+        message: `${successPrefix}: ${okTargets.join(", ")}${browserOk ? " + Browser Popup" : ""}.${failNote}`,
+      };
+    }
+    if (failed.length > 0) {
+      const isNtfy429 = failed.some((d) => d.channel === "ntfy" && String(d.error || "").includes("429"));
+      const hint = isNtfy429
+        ? " Render's shared cloud IP hit ntfy.sh rate limit (429). For instant ntfy.sh push during demo, run local uvicorn (http://127.0.0.1:8000) or add a Discord/Telegram webhook."
+        : "";
+      return {
+        ok: false,
+        message: `Delivery failed (${failedSummary}).${hint}`,
+      };
+    }
+    return {
+      ok: true,
+      message: browserOk ? `${successPrefix}: Browser Popup & Audio Chime.` : `${successPrefix}: Audio Chime.`,
+    };
+  };
+
   const handleSendTestAlert = async (): Promise<{ ok: boolean; message: string }> => {
     const browserOk = await ensureAndFireBrowserAlert(
       "Nigehbaan Test Flood Alert",
@@ -175,13 +206,7 @@ export default function App() {
         if (!res.ok) {
           return { ok: false, message: json.detail || "Failed to send test alert." };
         }
-        const okTargets = (json.deliveries || []).filter((d: any) => d.ok).map((d: any) => d.target);
-        if (okTargets.length > 0) {
-          return {
-            ok: true,
-            message: `Live test alert delivered to: ${okTargets.join(", ")}${browserOk ? " + Browser Popup" : ""}.`,
-          };
-        }
+        return summarizeBackendDispatch(json.deliveries || [], browserOk, "Live test alert delivered to");
       } catch {
         // Fall through to static browser response
       }
@@ -221,10 +246,7 @@ export default function App() {
         if (!res.ok) {
           return { ok: false, message: json.detail || "Real-time push failed." };
         }
-        const okTargets = (json.deliveries || []).filter((d: any) => d.ok).map((d: any) => d.target);
-        if (okTargets.length > 0) {
-          return { ok: true, message: `Alert pushed live to: ${okTargets.join(", ")}${browserOk ? " + Browser Popup" : ""}` };
-        }
+        return summarizeBackendDispatch(json.deliveries || [], browserOk, "Alert pushed live to");
       } catch {
         // Fall through to static browser response
       }
