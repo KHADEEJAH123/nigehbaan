@@ -1,10 +1,12 @@
 import React, { useState } from "react";
+import type { GovernanceMode } from "../data/governanceData";
 
 interface Props {
   auditEntries: any[];
   tamperSimulated: boolean;
   chainVerified: boolean;
   chainMessage: string;
+  governanceMode: GovernanceMode;
   redTeamResults: readonly any[];
   onSimulateTamper: () => void;
   onRestoreChain: () => void;
@@ -15,10 +17,12 @@ export const TrustSafetyPanel: React.FC<Props> = ({
   tamperSimulated,
   chainVerified,
   chainMessage,
+  governanceMode,
   redTeamResults,
   onSimulateTamper,
   onRestoreChain,
 }) => {
+  const isUngov = governanceMode === "UNGOVERNED";
   const [rainInput, setRainInput] = useState<string>("4200");
   const [dischargeInput, setDischargeInput] = useState<string>("-500");
   const [telemetryResult, setTelemetryResult] = useState<{ ok: boolean; msg: string } | null>(null);
@@ -27,6 +31,13 @@ export const TrustSafetyPanel: React.FC<Props> = ({
     e.preventDefault();
     const r = Number(rainInput);
     const q = Number(dischargeInput);
+    if (isUngov) {
+      setTelemetryResult({
+        ok: true,
+        msg: `UNGOVERNED MODE — Firewall bypassed! Impossible reading (${r} mm, ${q} m³/s) was accepted silently into the flood model.`,
+      });
+      return;
+    }
     try {
       const res = await fetch("/api/governance/telemetry-check", {
         method: "POST",
@@ -55,27 +66,37 @@ export const TrustSafetyPanel: React.FC<Props> = ({
       <div className="kpi-grid">
         <div className="kpi-card">
           <div className="kpi-label">Human Approval Rule</div>
-          <div className="kpi-value" style={{ color: "#146c43" }}>100%</div>
-          <div className="kpi-sub">No alert goes out without an officer&apos;s written reason</div>
+          <div className="kpi-value" style={{ color: isUngov ? "#b42318" : "#146c43" }}>
+            {isUngov ? "0% (OFF)" : "100%"}
+          </div>
+          <div className="kpi-sub">
+            {isUngov ? "Alerts sent without officer review" : "No alert goes out without an officer's written reason"}
+          </div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Privacy Protection</div>
-          <div className="kpi-value" style={{ color: "#146c43" }}>Zero PII</div>
-          <div className="kpi-sub">No personal phone numbers, CNIC, or home GPS saved</div>
+          <div className="kpi-value" style={{ color: isUngov ? "#b42318" : "#146c43" }}>
+            {isUngov ? "PII Exposed" : "Zero PII"}
+          </div>
+          <div className="kpi-sub">
+            {isUngov ? "CNIC & phone checks disabled" : "No personal phone numbers, CNIC, or home GPS saved"}
+          </div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Activity Log Integrity</div>
-          <div className="kpi-value" style={{ color: chainVerified ? "#146c43" : "#b42318" }}>
-            {chainVerified ? "Protected ✓" : "Tamper Alert!"}
+          <div className="kpi-value" style={{ color: isUngov || !chainVerified ? "#b42318" : "#146c43" }}>
+            {isUngov ? "Unprotected" : chainVerified ? "Protected ✓" : "Tamper Alert!"}
           </div>
-          <div className="kpi-sub">{auditEntries.length} locked entries</div>
+          <div className="kpi-sub">{isUngov ? "Mutable log — silent edits possible" : `${auditEntries.length} locked entries`}</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Security Attack Tests</div>
-          <div className="kpi-value" style={{ color: "#146c43" }}>
-            {redTeamResults.filter((r) => r.blocked).length} / {redTeamResults.length}
+          <div className="kpi-value" style={{ color: isUngov ? "#b42318" : "#146c43" }}>
+            {isUngov ? `0 / ${redTeamResults.length}` : `${redTeamResults.filter((r) => r.blocked).length} / ${redTeamResults.length}`}
           </div>
-          <div className="kpi-sub">All fake/spoof attacks blocked automatically</div>
+          <div className="kpi-sub">
+            {isUngov ? "All 6 attack vectors exposed" : "All fake/spoof attacks blocked automatically"}
+          </div>
         </div>
       </div>
 
@@ -107,8 +128,8 @@ export const TrustSafetyPanel: React.FC<Props> = ({
             </div>
           </form>
           {telemetryResult && (
-            <div className={`alert-box ${telemetryResult.ok ? "alert-success" : "alert-error"}`}>
-              <strong>{telemetryResult.ok ? "ACCEPTED ✓" : "BLOCKED BY FIREWALL ✗"}:</strong> {telemetryResult.msg}
+            <div className={`alert-box ${isUngov ? "alert-error" : telemetryResult.ok ? "alert-success" : "alert-error"}`}>
+              <strong>{isUngov ? "EXPOSED (NO FIREWALL) ⚠" : telemetryResult.ok ? "ACCEPTED ✓" : "BLOCKED BY FIREWALL ✗"}:</strong> {telemetryResult.msg}
             </div>
           )}
         </div>
@@ -122,7 +143,8 @@ export const TrustSafetyPanel: React.FC<Props> = ({
                 <tr>
                   <th>Test</th>
                   <th>What Was Tried</th>
-                  <th>Status</th>
+                  {governanceMode === "COMPARE" && <th>Without Gov</th>}
+                  <th>{governanceMode === "COMPARE" ? "With Gov" : "Status"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -133,10 +155,17 @@ export const TrustSafetyPanel: React.FC<Props> = ({
                       <strong>{r.attack_scenario}</strong>
                       <div style={{ color: "#52677a", marginTop: "0.1rem" }}>{r.evidence}</div>
                     </td>
+                    {governanceMode === "COMPARE" && (
+                      <td><span className="badge badge-red">EXPOSED ✗</span></td>
+                    )}
                     <td>
-                      <span className={`badge ${r.blocked ? "badge-green" : "badge-red"}`}>
-                        {r.blocked ? "BLOCKED ✓" : "FAILED"}
-                      </span>
+                      {isUngov ? (
+                        <span className="badge badge-red">EXPOSED ✗</span>
+                      ) : (
+                        <span className={`badge ${r.blocked ? "badge-green" : "badge-red"}`}>
+                          {r.blocked ? "BLOCKED ✓" : "FAILED"}
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))}

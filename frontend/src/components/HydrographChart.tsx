@@ -17,9 +17,10 @@ export interface HydroPoint {
 interface Props {
   data: readonly HydroPoint[];
   title: string;
+  hideUncertaintyBands?: boolean;
 }
 
-export const HydrographChart: React.FC<Props> = ({ data, title }) => {
+export const HydrographChart: React.FC<Props> = ({ data, title, hideUncertaintyBands = false }) => {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   if (!data.length) return null;
@@ -86,7 +87,9 @@ export const HydrographChart: React.FC<Props> = ({ data, title }) => {
           );
         })}
 
-        <polygon points={`${upperBand} ${lowerBand}`} fill="#3b82f6" fillOpacity="0.18" />
+        {!hideUncertaintyBands && (
+          <polygon points={`${upperBand} ${lowerBand}`} fill="#3b82f6" fillOpacity="0.18" />
+        )}
 
         <line x1={padL} y1={threshY} x2={W - padR} y2={threshY} stroke="#b42318" strokeWidth="1.5" strokeDasharray="6,4" />
         <text x={W - padR - 4} y={threshY - 5} textAnchor="end" fontSize="10" fontWeight="700" fill="#b42318">
@@ -142,7 +145,11 @@ export const HydrographChart: React.FC<Props> = ({ data, title }) => {
       <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem", fontSize: "0.75rem", color: "#52677a", marginTop: "0.35rem" }}>
         <span><strong style={{ color: "#102a43" }}>━━</strong> Observed / Current Water Flow</span>
         <span><strong style={{ color: "#175cd3" }}>┅┅</strong> Forecast Flow</span>
-        <span><strong style={{ color: "#3b82f6" }}>▮</strong> Expected Range (90% Uncertainty)</span>
+        {hideUncertaintyBands ? (
+          <span><strong style={{ color: "#b42318" }}>⊘</strong> 90% Conformal Band hidden (Ungoverned Mode)</span>
+        ) : (
+          <span><strong style={{ color: "#3b82f6" }}>▮</strong> Expected Range (90% Uncertainty)</span>
+        )}
         <span><strong style={{ color: "#d97706" }}>····</strong> Global Flood Model (GloFAS)</span>
       </div>
     </div>

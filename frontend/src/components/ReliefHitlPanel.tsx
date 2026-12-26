@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
 import type { LiveSindhData } from "../data/liveClient";
+import type { GovernanceMode } from "../data/governanceData";
 
 interface Props {
   liveData: LiveSindhData | null;
   fallbackSnapshot: any;
   activeRole: "PDMA_DUTY_OFFICER" | "GOVERNANCE_AUDITOR" | "COMMUNITY_VIEWER";
+  governanceMode: GovernanceMode;
   decisions: any[];
   initialUcId?: string;
   onJumpToAlerts: () => void;
@@ -25,6 +27,7 @@ export const ReliefHitlPanel: React.FC<Props> = ({
   liveData,
   fallbackSnapshot,
   activeRole,
+  governanceMode,
   decisions,
   initialUcId,
   onJumpToAlerts,
@@ -108,6 +111,30 @@ export const ReliefHitlPanel: React.FC<Props> = ({
 
   return (
     <>
+      {governanceMode === "UNGOVERNED" && (
+        <div className="alert-box alert-error">
+          <strong>Without Governance (Layer 4 OFF — Simulated Baseline):</strong> Fairness floors (≥50–52% Q1–Q2 &amp; ≥22% min district) are turned OFF — unconstrained baseline directs only{" "}
+          <strong>{(base.q1_q2_budget_share * 100).toFixed(1)}%</strong> of aid to the poorest Q1–Q2 communities vs{" "}
+          <strong>{(fair.q1_q2_budget_share * 100).toFixed(1)}%</strong> with governance! Written rationale and RBAC checks below are marked as bypassed in this comparison preview (actual submissions still enforce safety locks).
+        </div>
+      )}
+      {governanceMode === "COMPARE" && (
+        <div className="compare-split" style={{ marginBottom: "1rem" }}>
+          <div className="compare-box-ungov">
+            <div className="compare-box-label red">✗ Without Governance (City-Biased LP)</div>
+            <span style={{ fontSize: "0.82rem" }}>
+              Q1–Q2 share: <strong>{(base.q1_q2_budget_share * 100).toFixed(1)}%</strong> · Rural covered: <strong>{(base.rural_coverage_rate * 100).toFixed(1)}%</strong> · No RBAC / rubber-stamp allowed.
+            </span>
+          </div>
+          <div className="compare-box-gov">
+            <div className="compare-box-label green">✓ With Governance (Fair LP + HITL)</div>
+            <span style={{ fontSize: "0.82rem" }}>
+              Q1–Q2 share: <strong>{(fair.q1_q2_budget_share * 100).toFixed(1)}%</strong> · Rural covered: <strong>{(fair.rural_coverage_rate * 100).toFixed(1)}%</strong> · RBAC + ≥20-char written reason enforced.
+            </span>
+          </div>
+        </div>
+      )}
+
       <div className="grid-2">
         <div className="card">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>

@@ -6,6 +6,9 @@ import { ReliefHitlPanel } from "./components/ReliefHitlPanel";
 import { AlertsGrievancePanel, type ReceiverConfig } from "./components/AlertsGrievancePanel";
 import { TrustSafetyPanel } from "./components/TrustSafetyPanel";
 import { BenchmarksPanel } from "./components/BenchmarksPanel";
+import { GovernanceComparisonPanel } from "./components/GovernanceComparisonPanel";
+import { DocumentationFormsPanel } from "./components/DocumentationFormsPanel";
+import type { GovernanceMode } from "./data/governanceData";
 
 const RECEIVER_STORAGE_KEY = "nigehbaan_receiver_v1";
 const RENDER_BACKEND_URL = "https://nigehbaan-api-ocat.onrender.com";
@@ -72,7 +75,7 @@ function playAlertChime() {
   }
 }
 
-type TabId = "live" | "relief" | "alerts" | "safety" | "benchmarks";
+type TabId = "governance" | "live" | "relief" | "alerts" | "safety" | "forms" | "benchmarks";
 type Role = "PDMA_DUTY_OFFICER" | "GOVERNANCE_AUDITOR" | "COMMUNITY_VIEWER";
 
 async function sha256Hex(text: string): Promise<string> {
@@ -84,7 +87,9 @@ async function sha256Hex(text: string): Promise<string> {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<TabId>("live");
+  const [activeTab, setActiveTab] = useState<TabId>("governance");
+  const [governanceMode, setGovernanceMode] = useState<GovernanceMode>("COMPARE");
+  const [initialFormType, setInitialFormType] = useState<"dataset" | "model">("dataset");
   const [role, setRole] = useState<Role>("PDMA_DUTY_OFFICER");
   const [signOffUcId, setSignOffUcId] = useState<string>("UC-DAD-01");
   const [receiverConfig, setReceiverConfig] = useState<ReceiverConfig>(() => loadReceiverConfig());
@@ -591,6 +596,17 @@ export default function App() {
 
           <div className="header-actions">
             <select
+              className={`gov-mode-select mode-${governanceMode.toLowerCase()}`}
+              aria-label="Global Pipeline Governance Mode"
+              value={governanceMode}
+              onChange={(e) => setGovernanceMode(e.target.value as GovernanceMode)}
+            >
+              <option value="COMPARE">Pipeline: Compare With vs. Without Governance</option>
+              <option value="GOVERNED">Pipeline: With Governance (Full Controls)</option>
+              <option value="UNGOVERNED">Pipeline: Without Governance (Raw Baseline)</option>
+            </select>
+
+            <select
               className="role-select"
               aria-label="Active User Role"
               value={role}
@@ -614,6 +630,9 @@ export default function App() {
 
         <nav className="nav-bar">
           <div className="nav-inner">
+            <button className={`nav-link ${activeTab === "governance" ? "active" : ""}`} onClick={() => setActiveTab("governance")}>
+              Governance Dashboard
+            </button>
             <button className={`nav-link ${activeTab === "live" ? "active" : ""}`} onClick={() => setActiveTab("live")}>
               Weather &amp; Floods
             </button>
@@ -626,6 +645,9 @@ export default function App() {
             <button className={`nav-link ${activeTab === "safety" ? "active" : ""}`} onClick={() => setActiveTab("safety")}>
               Safety &amp; Audit
             </button>
+            <button className={`nav-link ${activeTab === "forms" ? "active" : ""}`} onClick={() => setActiveTab("forms")}>
+              Documentation Forms
+            </button>
             <button className={`nav-link ${activeTab === "benchmarks" ? "active" : ""}`} onClick={() => setActiveTab("benchmarks")}>
               2022 &amp; 2025 Archive
             </button>
@@ -633,12 +655,60 @@ export default function App() {
         </nav>
       </header>
 
+      <div className={`gov-mode-banner mode-${governanceMode.toLowerCase()} no-print`}>
+        <div className="gov-mode-banner-inner">
+          <span>
+            {governanceMode === "COMPARE" && (
+              <><strong>Comparison Mode:</strong> Every tab displays <strong>Without Governance</strong> failure modes side-by-side with <strong>With Governance</strong> enforced controls.</>
+            )}
+            {governanceMode === "GOVERNED" && (
+              <><strong>Governed Pipeline Active:</strong> All 5 layers protected (Bias Audit · Zero-PII · Sensor Firewall · 90% Conformal · Fair LP · HITL · HMAC Alerts · SHA-256 Chain).</>
+            )}
+            {governanceMode === "UNGOVERNED" && (
+              <><strong>Ungoverned Baseline Simulation:</strong> Visualizes raw exposure across all 5 layers (city-biased aid, hidden uncertainty, spoofable alerts, 0/6 attacks blocked).</>
+            )}
+          </span>
+          <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+            {governanceMode !== "COMPARE" && (
+              <button type="button" className="btn btn-sm" onClick={() => setGovernanceMode("COMPARE")}>
+                Compare Side-by-Side
+              </button>
+            )}
+            {governanceMode !== "GOVERNED" && (
+              <button type="button" className="btn btn-sm" onClick={() => setGovernanceMode("GOVERNED")}>
+                Enable Governance
+              </button>
+            )}
+            {governanceMode !== "UNGOVERNED" && (
+              <button type="button" className="btn btn-sm" onClick={() => setGovernanceMode("UNGOVERNED")}>
+                Simulate Ungoverned
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
       <main className="container">
+        {activeTab === "governance" && (
+          <GovernanceComparisonPanel
+            governanceMode={governanceMode}
+            onChangeGovernanceMode={setGovernanceMode}
+            snapshot={EVALUATION_SNAPSHOT}
+            liveData={liveData}
+            onJumpToForms={(ft) => {
+              setInitialFormType(ft);
+              setActiveTab("forms");
+            }}
+            onJumpToTab={(t) => setActiveTab(t)}
+          />
+        )}
+
         {activeTab === "live" && (
           <LiveMonitorPanel
             liveData={liveData}
             loading={liveLoading}
             error={liveError}
+            governanceMode={governanceMode}
             onRefresh={() => void loadLive(true)}
             onJumpToSignOff={(ucId) => {
               setSignOffUcId(ucId);
@@ -652,6 +722,7 @@ export default function App() {
             liveData={liveData}
             fallbackSnapshot={EVALUATION_SNAPSHOT}
             activeRole={role}
+            governanceMode={governanceMode}
             decisions={decisions}
             initialUcId={signOffUcId}
             onJumpToAlerts={() => setActiveTab("alerts")}
@@ -664,6 +735,7 @@ export default function App() {
             alerts={alerts}
             grievances={grievances}
             backendConnected={backendConnected}
+            governanceMode={governanceMode}
             receiverConfig={receiverConfig}
             onUpdateReceiverConfig={updateReceiverConfig}
             onSendTestAlert={handleSendTestAlert}
@@ -678,10 +750,15 @@ export default function App() {
             tamperSimulated={tamperSimulated}
             chainVerified={chainVerified}
             chainMessage={chainMessage}
+            governanceMode={governanceMode}
             redTeamResults={EVALUATION_SNAPSHOT.governance.red_team_suite.results}
             onSimulateTamper={() => setTamperSimulated(true)}
             onRestoreChain={() => setTamperSimulated(false)}
           />
+        )}
+
+        {activeTab === "forms" && (
+          <DocumentationFormsPanel key={initialFormType} initialFormType={initialFormType} />
         )}
 
         {activeTab === "benchmarks" && (

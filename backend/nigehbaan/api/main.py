@@ -16,6 +16,11 @@ from nigehbaan.evaluation.run_replay import run_full_evaluation
 from nigehbaan.governance.alerts import GrievanceChannel, generate_inclusive_alert_packet
 from nigehbaan.governance.audit_log import TamperEvidentAuditLog
 from nigehbaan.governance.dispatcher import DispatchTargets, dispatch_realtime_alert
+from nigehbaan.governance.documentation_forms import (
+    build_pipeline_comparison,
+    get_dataset_governance_form,
+    get_model_documentation_forms,
+)
 from nigehbaan.governance.hitl_workflow import DecisionAction, HITLDecisionManager, Role
 from nigehbaan.governance.red_team import run_red_team_suite, validate_sensor_telemetry
 
@@ -271,6 +276,20 @@ def list_grievances() -> dict[str, Any]:
 @app.get("/api/governance/red-team")
 def red_team() -> dict[str, Any]:
     return run_red_team_suite()
+
+
+@app.get("/api/governance/comparison")
+def governance_comparison() -> dict[str, Any]:
+    return build_pipeline_comparison(_get_eval())
+
+
+@app.get("/api/governance/forms")
+def governance_forms() -> dict[str, Any]:
+    ev = _get_eval()
+    return {
+        "dataset_form": get_dataset_governance_form(ev),
+        "model_forms": get_model_documentation_forms(ev),
+    }
 
 
 @app.post("/api/governance/telemetry-check")
