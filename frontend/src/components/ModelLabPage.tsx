@@ -149,8 +149,8 @@ export const ModelLabPage: React.FC<Props> = ({
   const metricBarData = useMemo(() => {
     return [
       { metric: "Accuracy", ...Object.fromEntries(models.map((m) => [m.model_id, Number((m.metrics.accuracy * 100).toFixed(1))])) },
-      { metric: "Flood Detection (Recall)", ...Object.fromEntries(models.map((m) => [m.model_id, Number((m.metrics.recall * 100).toFixed(1))])) },
-      { metric: "Unseen Sindh District", ...Object.fromEntries(models.map((m) => [m.model_id, Number((m.metrics.generalization_unseen_iou * 100).toFixed(1))])) },
+      { metric: "Flood Recall", ...Object.fromEntries(models.map((m) => [m.model_id, Number((m.metrics.recall * 100).toFixed(1))])) },
+      { metric: "Unseen District", ...Object.fromEntries(models.map((m) => [m.model_id, Number((m.metrics.generalization_unseen_iou * 100).toFixed(1))])) },
       { metric: "Overall Score", ...Object.fromEntries(models.map((m) => [m.model_id, Number((m.composite_score * 100).toFixed(1))])) },
     ];
   }, [models]);
@@ -502,12 +502,18 @@ export const ModelLabPage: React.FC<Props> = ({
                 <ResponsiveContainer>
                   <BarChart data={metricBarData}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="metric" fontSize={11} />
+                    <XAxis dataKey="metric" interval={0} fontSize={11} />
                     <YAxis domain={[75, 100]} fontSize={11} />
                     <Tooltip />
                     <Legend wrapperStyle={{ fontSize: "11px" }} />
                     {models.map((m) => (
-                      <Bar key={m.model_id} dataKey={m.model_id} name={m.name.split(" ")[0]} fill={MODEL_COLORS[m.model_id] || "#334155"} radius={[3, 3, 0, 0]} />
+                      <Bar
+                        key={m.model_id}
+                        dataKey={m.model_id}
+                        name={m.model_id === "random_forest_flood" ? "Random Forest" : m.model_id === "xgboost_flood" ? "XGBoost" : "Spatial U-Net CNN"}
+                        fill={MODEL_COLORS[m.model_id] || "#334155"}
+                        radius={[3, 3, 0, 0]}
+                      />
                     ))}
                   </BarChart>
                 </ResponsiveContainer>
