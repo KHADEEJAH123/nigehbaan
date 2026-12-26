@@ -69,6 +69,20 @@ For broader Earth observation transfer, Szwarcman et al.\ \cite{szwarcman2024} r
 \subsection{Operational AI Governance Standards}
 Nigehbaan translates established international standards into executable code: the National Institute of Standards and Technology AI Risk Management Framework (NIST AI RMF 1.0) functions of Govern, Map, Measure, and Manage \cite{nist2023}; the International Organization for Standardization management standard ISO/IEC 42001:2023 \cite{iso42001}; structured transparency templates including Model Cards \cite{mitchell2019} and Datasheets for Datasets \cite{gebru2021}; and internal algorithmic auditing checklists \cite{raji2020}. Table~\ref{tab:datasets} lists every authentic dataset integrated into the platform with full provenance, including Copernicus Sentinel-1 Synthetic Aperture Radar (SAR) from the European Space Agency (ESA), United Nations Satellite Centre (UNOSAT) rapid mapping, Pakistan Bureau of Statistics (PBS) 2023 Census and Post-Disaster Needs Assessment (PDNA) 2022 records, and United States Geological Survey (USGS) Shuttle Radar Topography Mission (SRTM) elevation merged with World Wildlife Fund (WWF) HydroSHEDS drainage data.
 
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.96\columnwidth]{figures/fig2_live_hydrograph_v2.pdf}
+    \caption{Live 20-day Dadu (Johi Union Council) river discharge from Copernicus GloFAS v4 cross-checked against official PMD FFD normal winter barrage gauges.}
+    \label{fig:hydro}
+\end{figure}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.82\textwidth]{figures/fig3_model_comparison_v2.pdf}
+    \caption{Cached 2022 to 2026 model benchmark from \texttt{comparison\_report\_v1.json}: (a) Accuracy, recall, unseen-district IoU, and composite score; (b) False Negative Rate (missed floods).}
+    \label{fig:models}
+\end{figure*}
+
 \begin{table}[t]
 \centering
 \caption{Authentic Datasets and Provenance Integrated in Nigehbaan}
@@ -96,7 +110,7 @@ Figure~\ref{fig:arch} illustrates Nigehbaan's two-layer architecture. An AI dete
 
 \begin{figure*}[t]
     \centering
-    \includegraphics[width=0.86\textwidth]{figures/fig1_architecture.pdf}
+    \includegraphics[width=0.84\textwidth]{figures/fig1_architecture_v2.pdf}
     \caption{Nigehbaan governed pipeline architecture linking live meteorological and barrage data, the dynamically selected Random Forest flood detector, fairness-constrained relief allocation, Human-in-the-Loop (HITL) officer verification, and tamper-evident SHA-256 audit logging.}
     \label{fig:arch}
 \end{figure*}
@@ -129,10 +143,33 @@ Every governance mechanism is enforced on the FastAPI backend:
     \item \textbf{SHA-256 Audit Chain:} Every login, prediction, alert dispatch, grievance, and officer decision links into an append-only ledger via $h_k = \text{SHA256}(\text{seq}_k, t_k, \text{actor}_k, \text{payload}_k, h_{k-1})$ with a Hash-based Message Authentication Code (HMAC) signature, enabling one-click backward traceback from any prediction ID to its exact dataset version and model hash. When a step is blocked or tampered with, the dashboard highlights the exact failed pipeline stage in red with a plain-language explanation.
 \end{itemize}
 
+\subsection{Operational Usage of the Four Dashboard Tabs}
+To make oversight usable for disaster managers and citizens alike, Nigehbaan organizes its controls into four clear web portal tabs beneath a global governance mode switch (\textit{With Governance}, \textit{Without Governance}, and \textit{Compare}), a two-role sign-in modal, and a live telemetry sync control:
+\begin{enumerate}
+    \item \textbf{Tab 1 (Live Flood and Governance):} Displays real-time Open-Meteo rainfall and soil wetness, 20-day Copernicus GloFAS v4 river hydrographs (Fig.~\ref{fig:hydro}), measured PMD FFD barrage gauges, and the active Random Forest Ensemble flood probabilities for all 24 Sindh stations side by side with and without governance.
+    \item \textbf{Tab 2 (AI Models and Live Demo):} Provides a clean four-step live inference workflow (Step 1: Weather Inputs and Threshold, Step 2: Risk Output, Step 3: Explainable Artificial Intelligence feature drivers, Step 4: Model and SHA-256 Traceability) alongside the cached 2022 to 2026 Model Comparison view (Fig.~\ref{fig:models}).
+    \item \textbf{Tab 3 (Relief and Human Approval):} Runs equitable LP relief distribution on today's live stock (28,000 kits) and under a 3,500-kit emergency shortage test (Fig.~\ref{fig:eqdrift}(a)), enforces officer passcode sign-in and deterministic justification rules, generates Urdu, Sindhi, and Voice IVR packets, prepares one-click email dispatches for NDMA and DDMAs, and blocks PII in citizen complaints.
+    \item \textbf{Tab 4 (Traceability, Drift, and Forms):} Houses side-by-side governance proof, real-time SHA-256 audit logs with one-click backward dataset-to-prediction traceback and red-highlighted five-step failure explanations, live PSI and KS feature drift monitoring (Fig.~\ref{fig:eqdrift}(b)), the 18-field dataset catalog, and standardized governance forms.
+\end{enumerate}
+
 \section{Experimental Results and Governance Comparison}
 
 \subsection{Three-Model Benchmark and Selection of the Best Model}
 Table~\ref{tab:models} presents measured performance across the identical 48-tile Sindh evaluation split. The \textbf{Random Forest Ensemble} achieved the highest composite score (0.9486), accuracy (97.04\%), IoU (93.87\%), and unseen-district generalization (91.28\% IoU), while recording the lowest False Negative Rate (5.38\% missed flood pixels) and running in 1.84 milliseconds per tile on standard central processing units (CPUs). XGBoost ranked second (score 0.9433, 6.40\% FNR) with native TreeSHAP explanations, while Spatial Multi-Scale U-Net CNN achieved 95.96\% accuracy (7.28\% FNR). Because minimizing missed floods in rural communities is critical for public safety, Nigehbaan selects Random Forest Ensemble dynamically and routes live Open-Meteo predictions through its cached artifact (\texttt{random\_forest\_flood@1.0.0}).
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.96\columnwidth]{figures/fig2_live_hydrograph_v2.pdf}
+    \caption{Live 20-day Dadu (Johi Union Council) river discharge from Copernicus GloFAS v4 cross-checked against official PMD FFD normal winter barrage gauges.}
+    \label{fig:hydro}
+\end{figure}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.82\textwidth]{figures/fig3_model_comparison_v2.pdf}
+    \caption{Cached 2022 to 2026 model benchmark from \texttt{comparison\_report\_v1.json}: (a) Accuracy, recall, unseen-district IoU, and composite score; (b) False Negative Rate (missed floods).}
+    \label{fig:models}
+\end{figure*}
 
 \begin{table}[t]
 \centering
@@ -153,12 +190,33 @@ Spatial U-Net CNN \cite{roth2023,bountos2024} & 95.96 & 91.65 & 7.28 & 89.23\% &
 \end{table}
 
 \subsection{Live Telemetry Validation and Relief Equity Under Scarcity}
-During live verification on December 26, 2026, Open-Meteo reported 0.0 mm 5-day forecast rainfall and dry winter soil moisture across Sindh, while PMD FFD reported normal winter flows across Guddu, Sukkur, and Kotri barrages (well below 200,000 cusecs). Because our model training includes calibrated dry-season negative controls alongside monsoon events, the active Random Forest Ensemble produced a 1.54\% flood probability (\textit{Low Risk, No Significant Flood}) at UC Dadu (UC-DAD-01) and zero false evacuation alerts across all 24 UCs.
+During live verification on December 26, 2026 (Fig.~\ref{fig:hydro}), Open-Meteo reported 0.0 mm 5-day forecast rainfall and dry winter soil moisture across Sindh, while PMD FFD reported normal winter flows across Guddu, Sukkur, and Kotri barrages (well below 200,000 cusecs). Because our model training includes calibrated dry-season negative controls alongside monsoon events, the active Random Forest Ensemble produced a 1.54\% flood probability (\textit{Low Risk, No Significant Flood}) at UC Dadu (UC-DAD-01) and zero false evacuation alerts across all 24 UCs.
 
-For relief distribution, today's dry-season preparedness demand totals 6,450 kits against 28,000 kits in PDMA stock, allowing 100\% fulfillment under both pipelines. To evaluate governance impact under realistic emergency scarcity, we executed our live HiGHS LP stress test restricting available stock to 3,500 kits across the same 24 live UCs. Without governance, city-biased optimization allocated only \textbf{5.7\%} of kits to the poorest Q1 and Q2 rural UCs. Enforcing Nigehbaan's governance constraints increased Q1 and Q2 relief share more than tenfold to \textbf{60.3\%} while preserving minimum district protection.
+For relief distribution, today's dry-season preparedness demand totals 6,450 kits against 28,000 kits in PDMA stock, allowing 100\% fulfillment under both pipelines. To evaluate governance impact under realistic emergency scarcity (Fig.~\ref{fig:eqdrift}(a)), we executed our live HiGHS LP stress test restricting available stock to 3,500 kits across the same 24 live UCs. Without governance, city-biased optimization allocated only \textbf{5.7\%} of kits to the poorest Q1 and Q2 rural UCs. Enforcing Nigehbaan's governance constraints increased Q1 and Q2 relief share more than tenfold to \textbf{60.3\%} while preserving minimum district protection. Live drift monitoring (Fig.~\ref{fig:eqdrift}(b)) confirms stable Open-Meteo rainfall (PSI 0.024) and soil wetness (PSI 0.099) while flagging a GloFAS flow distribution shift (PSI 0.307 above the 0.20 limit) for analyst review.
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.82\textwidth]{figures/fig4_equity_and_drift_v2.pdf}
+    \caption{Operational MVP governance charts: (a) Live 3,500-kit shortage test showing Q1 and Q2 rural protection (5.7\% vs.\ 60.3\%); (b) Live week-over-week Population Stability Index (PSI) feature drift monitor.}
+    \label{fig:eqdrift}
+\end{figure*}
 
 \subsection{Pipeline With Governance vs.\ Without Governance}
 Table~\ref{tab:govcompare} summarizes the measurable operational contrast observed when running the exact same underlying model and live dataset with governance controls enabled versus disabled.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.96\columnwidth]{figures/fig2_live_hydrograph_v2.pdf}
+    \caption{Live 20-day Dadu (Johi Union Council) river discharge from Copernicus GloFAS v4 cross-checked against official PMD FFD normal winter barrage gauges.}
+    \label{fig:hydro}
+\end{figure}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.82\textwidth]{figures/fig3_model_comparison_v2.pdf}
+    \caption{Cached 2022 to 2026 model benchmark from \texttt{comparison\_report\_v1.json}: (a) Accuracy, recall, unseen-district IoU, and composite score; (b) False Negative Rate (missed floods).}
+    \label{fig:models}
+\end{figure*}
 
 \begin{table}[t]
 \centering
