@@ -58,7 +58,7 @@ Flood mapping studies published between 2022 and 2026 fall into two main categor
 Large foundation models such as Prithvi-EO-2.0, a 300-million-parameter Vision Transformer (ViT) by Szwarcman et al.\ \cite{szwarcman2024}, achieve strong cross-region transfer on optical data, yet require Graphics Processing Units (GPUs) and suffer cloud obstruction during storms. For river discharge sequences, Nearing et al.\ \cite{nearing2024} demonstrated five-day Long Short-Term Memory (LSTM) hydrological forecasting in ungauged watersheds. Directly comparing tabular ML models in Pakistan, Waleed and Sajjad \cite{waleed2025} showed in 2025 that Extreme Gradient Boosting (XGBoost) and Random Forest deliver high accuracy and fast execution on precipitation and topographic features. Based on this literature, Nigehbaan benchmarks three lightweight, Central Processing Unit (CPU) deployable models, namely Random Forest Ensemble, XGBoost, and a Spatial Multi-Scale U-Net CNN, and caches the full benchmark before selecting the live winner automatically.
 
 \subsection{Authentic Datasets Integrated with Governance Provenance}
-Nigehbaan aligns its data registry with Datasheets for Datasets \cite{gebru2021}, Model Cards \cite{mitchell2019}, the National Institute of Standards and Technology AI Risk Management Framework (NIST AI RMF 1.0) \cite{nist2023}, and the International Organization for Standardization standard ISO/IEC 42001:2023 \cite{iso42001}. Every dataset carries an immutable 18-field metadata record, source Uniform Resource Locator (URL), license, missing-value check, and SHA-256 checksum. Table~\ref{tab:datasets} summarizes the seven core sources used across live operation and model evaluation, including Open-Meteo weather \cite{ds_openmeteo_weather}, Copernicus GloFAS v4 discharge \cite{ds_glofas}, Pakistan Meteorological Department Flood Forecasting Division (PMD FFD) live river state \cite{ds_pmd_ffd}, Pakistan Bureau of Statistics (PBS) 7th Census 2023 \cite{ds_pbs2023}, European Space Agency (ESA) Sentinel-1 SAR \cite{ds_sentinel1,bonafilia2020}, United Nations Satellite Centre (UNOSAT) flood extents \cite{ds_unosat2022}, and United States Geological Survey (USGS) Shuttle Radar Topography Mission (SRTM) plus World Wildlife Fund (WWF) HydroSHEDS terrain \cite{ds_hydrosheds}. Splitting data by exact physical role prevents leakage and clearly distinguishes live public APIs from historical reference sets.
+Nigehbaan aligns its registry with Datasheets for Datasets \cite{gebru2021}, Model Cards \cite{mitchell2019}, NIST AI RMF 1.0 \cite{nist2023}, and ISO/IEC 42001:2023 \cite{iso42001}. Every source stores an 18-field record covering URL, provider, license, missingness, quality checks, and SHA-256 hash. Table~\ref{tab:datasets} lists the seven authentic live feeds and reference sources integrated from Open-Meteo \cite{ds_openmeteo_weather}, Copernicus GloFAS v4 \cite{ds_glofas}, PMD FFD \cite{ds_pmd_ffd}, PBS 2023 Census \cite{ds_pbs2023}, ESA Sentinel-1 \cite{bonafilia2020,ds_sentinel1}, UNOSAT \cite{ds_unosat2022}, and USGS SRTM/HydroSHEDS \cite{ds_hydrosheds}.
 
 \begin{table}[t]
 \centering
@@ -87,7 +87,7 @@ Figure~\ref{fig:arch} shows Nigehbaan's architecture, designed around a FastAPI 
 
 \begin{figure*}[t]
     \centering
-    \includegraphics[width=0.84\textwidth]{figures/fig1_architecture.png}
+    \includegraphics[width=0.84\textwidth]{figures/fig1_architecture.svg}
     \caption{Updated Nigehbaan system architecture matching the live 4-tab MVP: live meteorological and PMD FFD gauge feeds, cached Random Forest (\#1 winner) live inference with Explainable AI (XAI), equitable relief LP with 2-role RBAC and deterministic reason gates, PII privacy screening, live PSI/KS drift checks, and SHA-256 audit traceability.}
     \label{fig:arch}
 \end{figure*}
@@ -96,10 +96,12 @@ Figure~\ref{fig:arch} shows Nigehbaan's architecture, designed around a FastAPI 
 On every refresh, the backend fetches real-time precipitation, temperature, humidity, wind speed, and soil moisture from Open-Meteo \cite{ds_openmeteo_weather}, 20-day discharge series from Copernicus GloFAS v4 \cite{ds_glofas}, and official measured barrage flows (in cubic feet per second, or cusecs) directly from PMD FFD \cite{ds_pmd_ffd}. Because global GloFAS routing models omit local Sindh canal diversions, modeled discharge can look artificially elevated during dry winter months. With governance active, Nigehbaan validates physical sensor bounds (rainfall 0 to 500 mm per day, discharge 0 to 45,000 cubic meters per second, soil wetness 0 to 1) and cross-checks against the official PMD FFD 200,000-cusec (5,663.4 cubic meters per second) low-flood threshold at Guddu, Sukkur, and Kotri barrages so dry winter conditions never emit false flood evacuation alerts.
 
 \subsection{Cached Model Selection and Live Deployment}
-All three candidate models use identical terrain, weather, and dual-polarization SAR features across 18 training UCs, 1 validation year, and 48 held-out test tiles (49,152 pixels) including two completely unseen districts (Jacobabad and Hyderabad). Selection combines F1-score (weight 0.25), Intersection over Union (IoU, 0.25), recall safety defined as 1 minus FNR (0.20), unseen-district IoU (0.15), probability calibration via 1 minus Expected Calibration Error (ECE) (0.10), and noise robustness (0.05). Results are cached in JavaScript Object Notation (JSON) inside \texttt{comparison\_report\_v1.json} alongside trained artifacts locked with SHA-256 hashes. Rather than leaving the benchmark offline, Nigehbaan reads the dynamically selected winner from cache and executes live batch inference across all 24 UCs whenever Open-Meteo telemetry refreshes. Explainable Artificial Intelligence (XAI) attributions are generated via Tree SHapley Additive exPlanations (TreeSHAP) for XGBoost and feature occlusion for Random Forest and U-Net.
+All three candidate models train and evaluate on an identical leakage-free split: 54 training tiles (55,296 pixels across 18 UCs in Dadu, Qambar Shahdadkot, Badin, and Sukkur), 18 validation tiles (18,432 pixels), and 48 held-out test tiles (49,152 pixels) containing 12 unseen-geography tiles across Jacobabad and Hyderabad. Each pixel encodes 12 hydro-terrain and SAR features: raw \texttt{vv\_db}, \texttt{vh\_db}, pre/post \texttt{delta\_vv\_db}, \texttt{vv\_vh\_ratio}, Height Above Nearest Drainage (\texttt{hand\_elevation\_m}), \texttt{slope\_deg}, 5-day rain (\texttt{rain\_5d\_mm}), \texttt{soil\_moisture}, plus four spatial transforms (\texttt{vv\_mean\_3x3}, \texttt{vh\_mean\_7x7}, \texttt{vv\_texture\_std\_5x5}, and \texttt{vv\_soil\_interaction}).
+
+Dynamic winner ranking computes a composite score weighing F1-score (0.25), IoU (0.25), recall safety $1 - \text{FNR}$ (0.20), unseen-district IoU (0.15), calibration $1 - \text{ECE}$ (0.10), and noise robustness (0.05). Results are cached inside \texttt{comparison\_report\_v1.json} with SHA-256 locked model files and deployed automatically into live batch inference across all 24 UCs, with Explainable AI (XAI) drivers from TreeSHAP (XGBoost) and feature occlusion (Random Forest and U-Net).
 
 \subsection{Equitable Relief Linear Programming and Human Controls}
-When flood relief demand exceeds available kits, unconstrained optimizers send most aid to dense urban cities. Nigehbaan computes a transparent HiGHS Linear Program (LP) balancing severity, affected population, and poverty quintiles (Q1 poorest 20\% through Q5 wealthiest 20\%) under two hard fairness rules: (1) at least 50\% of distributed relief kits must reach Q1 and Q2 rural UCs, and (2) every affected district must receive at least 22\% coverage. All relief dispatches enforce a verified 28,000-kit warehouse stock cap.
+When emergency relief demand exceeds warehouse stock, unconstrained optimizers send most aid to dense urban cities while leaving sparse villages under-served. Nigehbaan computes an interpretable priority score for each Union Council $i$: $S_i = 0.40 \times \text{Hazard}_i + 0.25 \times \text{Exposure}_i + 0.35 \times \text{Vulnerability}_i$, where $\text{Hazard}_i$ blends normalized runoff exceedance (0.55) and flood inundation (0.45), and demand estimates one relief kit per 25 affected residents (minimum 200 kits). Sensitivity checks use Spearman rank correlation across weight presets. Using the HiGHS Linear Program (LP) solver over this priority ranking against a verified 28,000-kit warehouse cap, Nigehbaan enforces two explicit fairness constraints: (1) at least 50\% of distributed kits must reach Q1 (poorest 20\%) and Q2 communities, and (2) every affected district must receive at least 22\% coverage of estimated need.
 
 Five operational governance gates run inside FastAPI:
 \begin{itemize}
@@ -125,7 +127,7 @@ Table~\ref{tab:models} and Fig.~\ref{fig:models} report measured metrics on the 
 
 \begin{figure*}[t]
     \centering
-    \includegraphics[width=0.82\textwidth]{figures/fig3_model_comparison.png}
+    \includegraphics[width=0.82\textwidth]{figures/fig3_model_comparison.svg}
     \caption{Cached 2022 to 2026 three-model comparison shown in Tab 2 (\texttt{comparison\_report\_v1.json}): (a) Accuracy, Flood Recall, Unseen District IoU, and Overall Score across Random Forest, XGBoost, and Spatial U-Net CNN; (b) False Negative Rate (missed floods).}
     \label{fig:models}
 \end{figure*}
@@ -153,7 +155,7 @@ Live verification on December 26, 2026 (Fig.~\ref{fig:hydro}) recorded 0.0 mm 5-
 
 \begin{figure}[t]
     \centering
-    \includegraphics[width=0.96\columnwidth]{figures/fig2_live_hydrograph.png}
+    \includegraphics[width=0.96\columnwidth]{figures/fig2_live_hydrograph.svg}
     \caption{Live 20-day river discharge hydrograph for Dadu (Johi UC) from Copernicus GloFAS v4 (Tab 1), cross-checked against official PMD FFD winter barrage gauges.}
     \label{fig:hydro}
 \end{figure}
@@ -162,7 +164,7 @@ For relief allocation, today's preparedness demand is 6,450 kits against 28,000 
 
 \begin{figure*}[t]
     \centering
-    \includegraphics[width=0.82\textwidth]{figures/fig4_equity_and_drift.png}
+    \includegraphics[width=0.82\textwidth]{figures/fig4_equity_and_drift.svg}
     \caption{Live governance visualizations (Tabs 3 and 4): (a) Live 3,500-kit shortage stress test across 24 UCs (5.7\% vs.\ 60.3\% Q1 and Q2 share); (b) Live week-over-week Population Stability Index (PSI) feature drift chart.}
     \label{fig:eqdrift}
 \end{figure*}

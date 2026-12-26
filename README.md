@@ -1,56 +1,64 @@
-# Nigehbaan: A Governed, Human-in-the-Loop AI System for Flood Early Warning and Equitable Relief Prioritisation in Pakistan
+# Nigehbaan: Live, Governed, and Traceable AI for Flood Early Warning & Equitable Relief in Sindh, Pakistan
 
 [![CI — AI Governance & Fairness Gates](https://github.com/KHADEEJAH123/nigehbaan/actions/workflows/ci.yml/badge.svg)](https://github.com/KHADEEJAH123/nigehbaan/actions/workflows/ci.yml)
 [![Deploy HITL Portal](https://github.com/KHADEEJAH123/nigehbaan/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/KHADEEJAH123/nigehbaan/actions/workflows/deploy-pages.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 - **Live Interactive HITL Web Portal (CD via GitHub Pages):** https://khadeejah123.github.io/nigehbaan/
-- **IEEE Conference Project Report (6 Pages):** [nigehban_report/nigehban_report.pdf](nigehban_report/nigehban_report.pdf)
-- **AI Governance Toolkit (9 Documents):** [governance_toolkit/](governance_toolkit/)
+- **IEEE Research Paper (6 Full Pages, Two-Column):** [paper/nigehbaan_ieee_paper.pdf](paper/nigehbaan_ieee_paper.pdf)
+- **AI Governance Toolkit (11 Documents):** [governance_toolkit/](governance_toolkit/)
 
-> **Decision-Support Research Prototype:** *Nigehbaan* (Urdu for "guardian") pairs AI flood forecasting, Sentinel-1 SAR flood mapping, and fairness-constrained relief prioritisation with an explicit, enforceable AI governance layer aligned with **NIST AI RMF 1.0**, **ISO/IEC 42001:2023**, and **Pakistan's National AI Policy (July 2025)**. Legal authority to issue public flood warnings remains strictly with PMD, NDMA, and PDMA Sindh.
+> **Decision-Support Research MVP:** *Nigehbaan* (Urdu for "guardian") pairs real-time Sindh weather & river telemetry, a cached 3-model AI flood detection suite, and fairness-constrained emergency relief allocation with an enforceable AI governance layer aligned with **NIST AI RMF 1.0**, **ISO/IEC 42001:2023**, the **EU AI Act**, and **Pakistan's National AI Policy (July 2025)**. Legal authority to issue public flood warnings remains strictly with **PMD**, **NDMA**, **PDMA Sindh**, and **DDMAs**.
 
 **Authors:** Sahifa Hashmi (`25K-7610`, Governance & Risk Lead) & Khadeejah Ashraf (`25K-7606`, AI & Data Lead)  
 **Affiliation:** Department of Artificial Intelligence and Data Science, FAST-NUCES Karachi Campus  
-**Pilot Focus:** Dadu District, Sindh (8 Union Councils) + 6-District Sindh Provincial Benchmark (24 Union Councils)
+**Coverage:** 24 Union Councils (UCs) across 6 Sindh districts (`2.10M` aggregate population, zero PII)
 
 ---
 
-## Architecture Overview
+## Key Capabilities (Current Live MVP)
 
-Nigehbaan treats AI governance as a **first-class engineering deliverable** rather than a post-hoc checklist:
+### 1. Side-by-Side Pipeline: With Governance vs. Without Governance
+Rather than artificially degrading model accuracy, both modes execute identical trained weights on identical live Sindh data:
+- **Without Governance:** Blindly trusts unverified global GloFAS runoff, routes scarce relief kits toward dense cities (`5.7%` to poorest Q1–Q2 rural villages under the 3,500-kit scarcity test), allows open sign-off with arbitrary text or stock over-allocation, accepts phone numbers/CNICs in citizen complaints, disables drift monitoring, and stores no audit trail.
+- **With Governance:** Cross-checks flows against official PMD FFD Indus barrage gauges (Guddu, Sukkur, Kotri), lifts poorest Q1–Q2 relief share to **`60.3%`** via HiGHS Linear Programming, enforces two-role RBAC + warehouse stock limits + deterministic rationale checks, blocks PII with `HTTP 422`, tracks live PSI/KS drift, and seals every event in a SHA-256 + HMAC audit chain.
 
-1. **Aggregate Data Layer (`backend/nigehbaan/data/`)**: Calibrated hydro-meteorological sequences (ERA5-Land / GPM IMERG profile), **live real-time Open-Meteo Weather + Copernicus GloFAS v4 river discharge feed (`open_meteo.py`)**, Sentinel-1 SAR backscatter tiles, and Cutter-adapted Union-Council Social Vulnerability Index (SoVI). Strict union-council aggregation with automated PII rejection (Risk R5).
-2. **Governed AI Models (`backend/nigehbaan/models/`)**:
-   - **LSTM Rainfall–Runoff Forecaster (`lstm_forecaster.py`)**: 1–5 day lead forecasts with split-conformal 90% prediction intervals stratified by gauge density, recall-oriented thresholds in Q1–Q2/sparsely gauged catchments (Risk R1), and SHAP/perturbation driver explanations.
-   - **Sentinel-1 SAR U-Net Mapper (`sar_unet.py`)**: Multi-scale encoder–decoder segmentation over VV/VH backscatter reporting Rural vs. Urban IoU separately with an explicit Urban Double-Bounce Uncertainty Flag (Risk R9).
-   - **Equitable Relief Optimiser (`relief_optimizer.py`)**: Interpretable `Hazard × Exposure × Vulnerability` scoring + HiGHS Linear Programming enforcing minimum district coverage floors and high-vulnerability (Q1–Q2) equity shares, plus plain-language explanations and weight sensitivity analysis (Risk R2).
-3. **Governance & Human-in-the-Loop Layer (`backend/nigehbaan/governance/`)**:
-   - **RBAC & Mandatory Justification (`hitl_workflow.py`)**: Only `PDMA_DUTY_OFFICER` can sign off (`APPROVE`, `EDIT`, `OVERRIDE`), requiring ≥ 20-character written rationale (Risk R3) and issuing cryptographically verified sender tokens (`PDMA-SINDH-VERIFIED`, Risk R8).
-   - **Tamper-Evident Audit Ledger (`audit_log.py`)**: Append-only SHA-256 hash-chained & HMAC-SHA256 signed log (Risk R7).
-   - **Disaggregated Fairness & Drift Monitor (`fairness_audit.py`)**: Disaggregates NSE, KGE, POD, FAR, CSI across wealth quintiles (Q1–Q5), gauge density, and rural–urban strata; tracks Population Stability Index (PSI) climate drift (Risk R6).
-   - **Automated Red-Team Suite (`red_team.py`)**: 6 adversarial scenarios (spoofed alerts, corrupted telemetry, RBAC escalation, rubber-stamp bypass, PII injection, ledger tampering).
-   - **Inclusive Dissemination, Real-Time Push & Grievance Channel (`alerts.py`, `dispatcher.py`)**: Verified Urdu, Sindhi & English SMS + IVR voice scripts, Lady Health Worker (LHW) & mosque announcement cascades (addressing Pakistan's 27% female mobile ownership gap, Risk R4), **real-time push delivery (`ntfy.sh`, Discord/Slack webhooks, Telegram Bot, and browser notifications)**, and anonymous community grievance tickets (Risk R10).
-4. **Interactive Live HITL Web Portal (`frontend/`)**: React + TypeScript + Vite PDMA portal featuring a **Live Sindh Flood & Rain Monitor** (Open-Meteo + GloFAS v4), interactive hover hydrograph & rain/soil charts, live priority weight simulator, interactive RBAC sign-off, real-time alert receiver setup, live SHA-256 tamper simulation, and Urdu/Sindhi alert previews with audio playback.
-5. **Reusable AI Governance Toolkit (`governance_toolkit/`)**: 9 institutional documents (Policy, RACI Matrix, Living Risk Register, AIA, Incident/Decommissioning Plan, Model Cards, Datasheets, Independent Audit Checklist, and Policy Brief for PDMA Sindh & National AI Council).
-6. **IEEE Conference Report (`nigehban_report/`)**: Max 6-page IEEE formatted LaTeX manuscript & compiled PDF with reproducible figures and tables.
+### 2. Cached 2022–2026 3-Model Comparison & Live Deployment (`backend/nigehbaan/models/flood_detection_suite.py`)
+All three classifiers are trained and evaluated on an identical leakage-free spatial-temporal split (`54` train tiles, `18` val tiles, `48` test tiles including held-out unseen districts **Jacobabad** and **Hyderabad**) across `12` Sentinel-1 SAR, terrain (SRTM/HydroSHEDS), precipitation, and soil moisture features:
+
+| Rank | Model Architecture | Accuracy | IoU | FNR (Missed Floods) | Unseen District IoU | Composite Score |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| **#1 (Live)** | **Random Forest Ensemble** | **97.04%** | **93.87%** | **5.38%** | **91.28%** | **0.9486** |
+| #2 | XGBoost Trees | 96.51% | 92.77% | 6.40% | 91.20% | 0.9433 |
+| #3 | Spatial U-Net CNN | 95.96% | 91.65% | 7.28% | 89.23% | 0.9320 |
+
+Results are cached in `backend/artifacts/models/comparison_report_v1.json` with SHA-256 checksummed model artifacts, and the dynamically selected **#1 Random Forest Ensemble** runs live batch inference whenever Open-Meteo telemetry refreshes (`1.84 ms`/tile CPU).
+
+### 3. Four-Tab Dashboard Structure (`frontend/src/App.tsx`)
+1. **Tab 1 — Live Flood & Governance:** Official PMD FFD Guddu/Sukkur/Kotri barrage gauges, side-by-side With vs. Without Governance cards, interactive 24-UC Leaflet map, live 20-day Copernicus GloFAS v4 river hydrograph, and real-time Random Forest UC probability table.
+2. **Tab 2 — AI Models & Live Demo:** Interactive 4-step live inference (*Step 1 Weather Inputs & Threshold → Step 2 Classification & Risk → Step 3 XAI Feature Drivers → Step 4 Model Info & SHA-256 Traceability*) plus the cached *Model Comparison (2022–2026 & Governance)* view.
+3. **Tab 3 — Relief & Human Approval:** Live `28,000`-kit warehouse stock view and interactive `3,500`-kit shortage stress test, two-role sign-in (`PDMA_DUTY_OFFICER` vs. Public Citizen), deterministic HITL reason gate (`>=20` chars & `>=4` real words), Urdu/Sindhi/Voice alerts, one-click `mailto:` coordination drafts for NDMA & DDMAs, and citizen complaint submission with PII blocking.
+4. **Tab 4 — Traceability, Drift & Forms:** Side-by-side governance proof, real-time SHA-256 audit log with one-click prediction traceback & red 5-step plain-English failure views, live PSI/KS *Drift Lab* + missed-detection forensics, 18-field authentic dataset catalog, and EU/Dataset documentation forms.
 
 ---
 
-## CI/CD Governance-as-Code Pipeline (`.github/workflows/`)
+## Authentic Live Feeds & Reference Datasets
 
-Every push and pull request runs automated **Governance-as-Code Gates**:
-- **`ci.yml`**:
-  1. `backend-quality-and-tests`: Ruff linter + Pytest suite (forecasting, SAR, LP equity, audit chain, red-team, FastAPI endpoints).
-  2. `ai-governance-and-fairness-gate`: Runs the deterministic 2022 & 2025 Sindh flood replay with `--enforce-gates`, automatically blocking merges if Q1–Q5 POD gap > `0.12`, Sparse-Gauge POD < `0.85`, any affected district receives zero aid, HITL sign-off < `100%`, SHA-256 chain fails, or any red-team attack succeeds.
-  3. `frontend-typecheck-and-build`: TypeScript strict check + Vite production build.
-- **`deploy-pages.yml`**: Re-verifies governance gates, refreshes the verified portal snapshot, builds the React HITL Web Portal, and deploys live to **GitHub Pages**.
+| ID | Source | Scope | Role |
+| :--- | :--- | :--- | :--- |
+| `DS-01` | ESA Sentinel-1 SAR & Sen1Floods11 | 24 Sindh UCs (tiles) | 3-model segmentation/classification benchmark |
+| `DS-02` | Open-Meteo Weather Forecast API | 24 UCs (live JSON) | Real-time rain, temperature, humidity, wind, soil moisture |
+| `DS-03` | Copernicus GloFAS v4 Flood API | 24 UCs (20-day series) | Live river discharge hydrographs (crossed with PMD FFD) |
+| `DS-04` | PMD Flood Forecasting Division (FFD) | Guddu, Sukkur, Kotri | Official Indus River measured barrage gauges (cusecs) |
+| `DS-05` | UNOSAT `FL20220808PAK` | Sindh districts | Historical satellite flood reference |
+| `DS-06` | PBS 7th Census 2023 | 24 UCs (`2.10M` pop.) | Aggregate poverty quintiles (`Q1`–`Q5`), zero PII |
+| `DS-07` | USGS SRTM 30m & WWF HydroSHEDS | Sindh DEM & drainage | Elevation, HAND, slope, catchment features |
 
 ---
 
 ## Quickstart (Local Development)
 
-### 1. Backend API, Tests & Evaluation Replay
+### 1. Backend API & Tests (Python 3.11+)
 ```bash
 cd backend
 python -m venv .venv
@@ -58,21 +66,15 @@ python -m venv .venv
 pip install -r requirements.txt
 pip install -e .
 
-# Run lint & automated test suite
+# Lint & run automated test suite (28/28 tests + 6/6 red-team gates)
 ruff check nigehbaan tests
 pytest -v
 
-# Run 2022 & 2025 Sindh retrospective replay + enforce CI governance gates
-python -m nigehbaan.evaluation.run_replay \
-  --out-json ../nigehban_report/evaluation_results.json \
-  --frontend-snapshot ../frontend/src/data/snapshot.ts \
-  --enforce-gates
-
-# Start FastAPI server (http://127.0.0.1:8000/docs)
+# Start FastAPI backend (http://127.0.0.1:8000/docs)
 uvicorn nigehbaan.api.main:app --reload
 ```
 
-### 2. Human-in-the-Loop Web Portal
+### 2. Frontend Portal (Node 18+)
 ```bash
 cd frontend
 npm install
@@ -81,15 +83,21 @@ npm run dev
 
 ### 3. Repository Structure
 ```text
-nigehbaan/
+nigehban/
 ├── .github/workflows/       # CI quality/fairness/red-team gates & GitHub Pages CD
-├── backend/                 # Python LSTM, SAR U-Net, Fairness LP, Governance Engine & FastAPI
-├── frontend/                # React + TypeScript + Vite PDMA Duty Officer HITL Portal
-├── governance_toolkit/      # Standalone NIST AI RMF / ISO 42001 / National AI Policy 2025 docs
-└── nigehban_report/         # 6-page IEEE Conference LaTeX manuscript, BibTeX & generated PDF
+├── backend/                 # Python 3-model suite, live Open-Meteo/PMD feeds, HiGHS LP & FastAPI
+├── frontend/                # React + TypeScript + Vite 4-tab PDMA/Citizen Portal
+├── governance_toolkit/      # 11 NIST AI RMF / ISO 42001 / National AI Policy 2025 documents
+└── paper/                   # 6-page IEEE LaTeX paper, BibTeX, SVG figures & compiled PDF
 ```
 
 ---
 
+## CI/CD Governance-as-Code Pipeline (`.github/workflows/`)
+Every push to `main` automatically verifies:
+- `ruff check nigehbaan tests` and `pytest -v` (`28/28` tests passing)
+- `python -m nigehbaan.evaluation.run_replay --enforce-gates` (equity floors, audit hash chain, red-team suite)
+- `npm run typecheck` and `npm run build` for the React portal, deploying to GitHub Pages.
+
 ## License
-Released under the [MIT License](LICENSE) for open academic and public-sector adoption.
+Released under the [MIT License](LICENSE) for open academic and public-sector research.
