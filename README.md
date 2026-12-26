@@ -83,7 +83,7 @@ npm run dev
 
 ### 3. Repository Structure
 ```text
-nigehban/
+nigehbaan/
 ├── .github/workflows/       # CI quality/fairness/red-team gates & GitHub Pages CD
 ├── backend/                 # Python 3-model suite, live Open-Meteo/PMD feeds, HiGHS LP & FastAPI
 ├── frontend/                # React + TypeScript + Vite 4-tab PDMA/Citizen Portal
