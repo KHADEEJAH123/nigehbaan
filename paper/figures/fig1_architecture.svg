@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 410" width="980" height="410" font-family="Arial, Helvetica, sans-serif">
+  <defs>
+    <marker id="arrowGreen" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L7,3 z" fill="#059669"/>
+    </marker>
+    <marker id="arrowBlue" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L7,3 z" fill="#0284c7"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="980" height="410" rx="10" fill="#f8fafc"/>
+
+  <!-- Top Governance Banner (Soft Emerald - NO BLACK) -->
+  <rect x="16" y="14" width="948" height="162" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="2"/>
+  <rect x="28" y="22" width="924" height="28" rx="6" fill="#d1fae5" stroke="#10b981" stroke-width="1"/>
+  <text x="490" y="40" text-anchor="middle" font-size="13" font-weight="bold" fill="#065f46">
+    NIGEHBAAN AI GOVERNANCE LAYER (NIST AI RMF 1.0  |  ISO/IEC 42001:2023  |  Pakistan National AI Policy 2025)
+  </text>
+
+  <!-- 4 Pillars -->
+  <rect x="30" y="60" width="218" height="104" rx="8" fill="#ffffff" stroke="#34d399" stroke-width="1.4"/>
+  <text x="139" y="80" text-anchor="middle" font-size="12" font-weight="bold" fill="#047857">GOVERN</text>
+  <text x="139" y="99" text-anchor="middle" font-size="10.2" fill="#334155">Global With / Without Toggle</text>
+  <text x="139" y="116" text-anchor="middle" font-size="10.2" fill="#334155">2-Role RBAC (PDMA vs Citizen)</text>
+  <text x="139" y="133" text-anchor="middle" font-size="10.2" fill="#334155">28,000-Kit Warehouse Cap</text>
+  <text x="139" y="150" text-anchor="middle" font-size="10.2" fill="#334155">1-Click NDMA / DDMA Email Draft</text>
+
+  <rect x="262" y="60" width="218" height="104" rx="8" fill="#ffffff" stroke="#38bdf8" stroke-width="1.4"/>
+  <text x="371" y="80" text-anchor="middle" font-size="12" font-weight="bold" fill="#0369a1">MAP</text>
+  <text x="371" y="99" text-anchor="middle" font-size="10.2" fill="#334155">24 Sindh UCs (2.10M Pop., Zero PII)</text>
+  <text x="371" y="116" text-anchor="middle" font-size="10.2" fill="#334155">PBS 2023 Quintiles Q1 to Q5</text>
+  <text x="371" y="133" text-anchor="middle" font-size="10.2" fill="#334155">PMD FFD Official Barrage Truth</text>
+  <text x="371" y="150" text-anchor="middle" font-size="10.2" fill="#334155">18-Field Immutable Data Catalog</text>
+
+  <rect x="494" y="60" width="218" height="104" rx="8" fill="#ffffff" stroke="#fbbf24" stroke-width="1.4"/>
+  <text x="603" y="80" text-anchor="middle" font-size="12" font-weight="bold" fill="#b45309">MEASURE</text>
+  <text x="603" y="99" text-anchor="middle" font-size="10.2" fill="#334155">Cached 2022 to 2026 Comparison</text>
+  <text x="603" y="116" text-anchor="middle" font-size="10.2" fill="#334155">Random Forest #1 (5.38% FNR)</text>
+  <text x="603" y="133" text-anchor="middle" font-size="10.2" fill="#334155">Live PSI + Two-Sample KS Drift</text>
+  <text x="603" y="150" text-anchor="middle" font-size="10.2" fill="#334155">6/6 Red-Team Security Gates</text>
+
+  <rect x="726" y="60" width="224" height="104" rx="8" fill="#ffffff" stroke="#fb7185" stroke-width="1.4"/>
+  <text x="838" y="80" text-anchor="middle" font-size="12" font-weight="bold" fill="#be123c">MANAGE</text>
+  <text x="838" y="99" text-anchor="middle" font-size="10.2" fill="#334155">Deterministic Reason Validation</text>
+  <text x="838" y="116" text-anchor="middle" font-size="10.2" fill="#334155">Citizen Grievance PII Blocking</text>
+  <text x="838" y="133" text-anchor="middle" font-size="10.2" fill="#334155">5-Step Red Plain-English Trace</text>
+  <text x="838" y="150" text-anchor="middle" font-size="10.2" fill="#334155">SHA-256 + HMAC Audit Ledger</text>
+
+  <!-- Vertical Connectors -->
+  <line x1="125" y1="176" x2="125" y2="206" stroke="#059669" stroke-width="2" marker-end="url(#arrowGreen)"/>
+  <line x1="369" y1="176" x2="369" y2="206" stroke="#059669" stroke-width="2" marker-end="url(#arrowGreen)"/>
+  <line x1="612" y1="176" x2="612" y2="206" stroke="#059669" stroke-width="2" marker-end="url(#arrowGreen)"/>
+  <line x1="855" y1="176" x2="855" y2="206" stroke="#059669" stroke-width="2" marker-end="url(#arrowGreen)"/>
+
+  <!-- 4 Portal Tab Operational Boxes -->
+  <rect x="16" y="212" width="218" height="128" rx="8" fill="#eff6ff" stroke="#0284c7" stroke-width="1.8"/>
+  <text x="125" y="233" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0369a1">TAB 1: Live Flood &amp; Data</text>
+  <text x="125" y="255" text-anchor="middle" font-size="10.2" fill="#1e3a8a">Open-Meteo Rain &amp; Soil API</text>
+  <text x="125" y="274" text-anchor="middle" font-size="10.2" fill="#1e3a8a">Copernicus GloFAS v4 Flow</text>
+  <text x="125" y="293" text-anchor="middle" font-size="10.2" fill="#1e3a8a">Guddu / Sukkur / Kotri Gauges</text>
+  <text x="125" y="312" text-anchor="middle" font-size="10.2" fill="#1e3a8a">Bounds Firewall + 24-UC Map</text>
+
+  <rect x="259" y="212" width="218" height="128" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.8"/>
+  <text x="368" y="233" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#15803d">TAB 2: AI Models &amp; Demo</text>
+  <text x="368" y="255" text-anchor="middle" font-size="10.2" fill="#14532d">Cached Winner: Random Forest</text>
+  <text x="368" y="274" text-anchor="middle" font-size="10.2" fill="#14532d">97.04% Acc | 5.38% Missed Floods</text>
+  <text x="368" y="293" text-anchor="middle" font-size="10.2" fill="#14532d">4-Step Live Inference Workflow</text>
+  <text x="368" y="312" text-anchor="middle" font-size="10.2" fill="#14532d">Feature Explanation (XAI)</text>
+
+  <rect x="502" y="212" width="218" height="128" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="1.8"/>
+  <text x="611" y="233" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#b45309">TAB 3: Relief &amp; Approval</text>
+  <text x="611" y="255" text-anchor="middle" font-size="10.2" fill="#78350f">Fair LP (&gt;=50% Q1/Q2 Floor)</text>
+  <text x="611" y="274" text-anchor="middle" font-size="10.2" fill="#78350f">Live 28k Stock vs 3.5k Test</text>
+  <text x="611" y="293" text-anchor="middle" font-size="10.2" fill="#78350f">PDMA Passcode + Reason Gate</text>
+  <text x="611" y="312" text-anchor="middle" font-size="10.2" fill="#78350f">Urdu/Sindhi + Email NDMA/DDMA</text>
+
+  <rect x="745" y="212" width="219" height="128" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="1.8"/>
+  <text x="854" y="233" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#be123c">TAB 4: Trace &amp; Drift Lab</text>
+  <text x="854" y="255" text-anchor="middle" font-size="10.2" fill="#881337">With vs Without Proof View</text>
+  <text x="854" y="274" text-anchor="middle" font-size="10.2" fill="#881337">SHA-256 Ledger &amp; 1-Click Trace</text>
+  <text x="854" y="293" text-anchor="middle" font-size="10.2" fill="#881337">Red 5-Step Failure Explanation</text>
+  <text x="854" y="312" text-anchor="middle" font-size="10.2" fill="#881337">Real-Time PSI &amp; KS Drift Test</text>
+
+  <!-- Horizontal Connectors -->
+  <line x1="234" y1="276" x2="253" y2="276" stroke="#0284c7" stroke-width="2" marker-end="url(#arrowBlue)"/>
+  <line x1="477" y1="276" x2="496" y2="276" stroke="#0284c7" stroke-width="2" marker-end="url(#arrowBlue)"/>
+  <line x1="720" y1="276" x2="739" y2="276" stroke="#0284c7" stroke-width="2" marker-end="url(#arrowBlue)"/>
+
+  <!-- Bottom Light Sky Verification Bar (NO BLACK) -->
+  <rect x="16" y="354" width="948" height="40" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="490" y="378" text-anchor="middle" font-size="11.2" font-weight="bold" fill="#0369a1">
+    Continuous End-to-End Verification:  Live API Sync  |  28/28 Pytest + Ruff + TypeScript Passing  |  GitHub Actions CI Gates
+  </text>
+</svg>
