@@ -15,17 +15,17 @@
     linkcolor=linkblue,
     citecolor=linkblue,
     urlcolor=linkblue,
-    pdftitle={Nigehbaan: A Live, Governed, and Traceable AI System for Flood Early Warning and Equitable Relief in Sindh, Pakistan},
+    pdftitle={Nigehbaan: Model and Data Governance for Live Flood Early Warning and Equitable Relief in Sindh, Pakistan},
     pdfauthor={Sahifa Hashmi and Khadeejah Ashraf}
 ]{hyperref}
-\def\UrlBreaks{\do\/\do-\do\_\do.}
+\def\UrlBreaks{\do\/\do-\do.}
 
 \pagestyle{empty}
 \renewcommand{\IEEEkeywordsname}{Keywords}
 
 \begin{document}
 
-\title{Nigehbaan: A Live, Governed, and Traceable Artificial Intelligence System for Flood Early Warning and Equitable Relief in Sindh, Pakistan}
+\title{Nigehbaan: Model and Data Governance for Live Flood Early Warning and Equitable Relief in Sindh, Pakistan}
 
 \author{
 \IEEEauthorblockN{Sahifa Hashmi (25K-7610) and Khadeejah Ashraf (25K-7606)}
@@ -38,109 +38,92 @@ Email: \{25k7610, 25k7606\}@nu.edu.pk}
 \thispagestyle{empty}
 
 \begin{abstract}
-Seasonal riverine and monsoon floods pose recurring risks to communities across Sindh, Pakistan. While modern Machine Learning (ML) models can estimate flood probabilities from live weather and hydrological feeds, deploying Artificial Intelligence (AI) without enforceable governance creates dangerous operational gaps. These gaps include unverified global runoff models issuing false alarms, relief optimizers favoring dense urban centers over poor villages, opaque model predictions lacking explanation, weak human sign-off controls, and missing audit trails. This paper presents \textit{Nigehbaan} (Urdu for guardian), a full-stack governed decision-support platform built with Python FastAPI and React TypeScript for live flood monitoring and equitable emergency relief across 24 Union Councils (UCs) in Sindh. Nigehbaan integrates live weather data from the Open-Meteo Weather Forecast Application Programming Interface (API), 20-day river runoff from the Copernicus Global Flood Awareness System version 4 (GloFAS v4), and official measured Indus River barrage gauges at Guddu, Sukkur, and Kotri published by the Pakistan Meteorological Department Flood Forecasting Division (PMD FFD). Grounded in 2022 to 2026 flood AI research, we evaluate three trained classifiers, namely Random Forest Ensemble, Extreme Gradient Boosting (XGBoost), and a Spatial Multi-Scale U-Net Convolutional Neural Network (CNN), on an identical 48-tile Sindh dataset with held-out unseen districts. Dynamic evidence-based scoring selects Random Forest Ensemble as the best model (97.04\% accuracy, 93.87\% Intersection over Union (IoU), and lowest False Negative Rate (FNR) of 5.38\% missed floods), caches the comparison report, and deploys the winning model automatically on live Sindh data. Side-by-side comparison of the exact same data With Governance versus Without Governance shows that governance enforces barrage cross-checks, increases aid reaching poorest wealth quintiles (Q1 and Q2) from 5.7\% to 60.3\% during live 3,500-kit scarcity testing via Linear Programming (LP), enforces two-role Role-Based Access Control (RBAC), blocks Personally Identifiable Information (PII) in citizen complaints, monitors real-time Population Stability Index (PSI) and Kolmogorov-Smirnov (KS) drift, and maintains a tamper-evident Secure Hash Algorithm 256-bit (SHA-256) audit ledger.
+Seasonal river and monsoon floods repeatedly threaten communities across Sindh, Pakistan. While modern Machine Learning (ML) models can estimate flood risk from weather and river data, running Artificial Intelligence (AI) without strict model and data governance creates serious operational dangers. Without oversight, global runoff estimates can trigger false warnings, aid optimization can favor crowded cities over poor villages, duty officers can approve alerts without clear justification, citizen complaints can expose personal contact details, and reviewers cannot trace why a mistake occurred. This paper presents \textit{Nigehbaan} (Urdu for guardian), a governed decision-support platform designed for transparent flood monitoring and fair emergency relief across 24 Union Councils (UCs) in Sindh. For data governance, Nigehbaan verifies live rainfall and soil measurements from Open-Meteo, 20-day river flow forecasts from the Copernicus Global Flood Awareness System (GloFAS), and official Indus River barrage readings at Guddu, Sukkur, and Kotri from the Pakistan Meteorological Department Flood Forecasting Division (PMD FFD), while enforcing complete 18-field dataset provenance records, privacy screening, and statistical drift checks. For model governance, we compare three trained flood classifiers, namely Random Forest Ensemble, Extreme Gradient Boosting (XGBoost), and a Spatial Multi-Scale Convolutional Neural Network (U-Net CNN), under identical fair test splits with unseen districts. Random Forest Ensemble earns first place with 97.04\% accuracy, 93.87\% spatial overlap, and the lowest missed-flood rate of 5.38\%. Comparing identical inputs With Governance versus Without Governance demonstrates that governance stops winter false alarms, boosts aid reaching poorest households from 5.7\% to 60.3\% during severe kit shortages, enforces officer access control, blocks personal phone and national identity numbers, and records every step in a tamper-evident audit trail.
 \end{abstract}
 
 \vspace{0.35em}
-\noindent\textbf{\textit{Keywords: }} Artificial Intelligence (AI) governance, flood early warning, end-to-end traceability, Random Forest, Linear Programming (LP), Human-in-the-Loop (HITL), Role-Based Access Control (RBAC), drift monitoring, Sindh, Pakistan.
+\noindent\textbf{\textit{Keywords: }} Artificial Intelligence (AI) governance, data governance, model governance, flood early warning, end-to-end traceability, equitable relief, human oversight, drift monitoring, Sindh, Pakistan.
 
 \section{Introduction}
-Flood management in Sindh requires timely detection of rising river water and fair distribution of limited emergency relief supplies across urban centers and rural villages. Recent advances in Artificial Intelligence (AI) and Machine Learning (ML) enable automated flood prediction from satellite imagery, Digital Elevation Models (DEMs), and global hydrological reanalysis \cite{nearing2024,waleed2025}. However, predictive accuracy alone does not ensure safe public-sector deployment. Under the European Union Artificial Intelligence Act (EU AI Act) \cite{euaiact2024}, emergency response and public benefit allocation tools qualify as high-risk systems requiring human oversight, transparency, and logging. Pakistan's National AI Policy (approved in July 2025) similarly highlights accountable and responsible public-sector AI \cite{pakaipolicy2025}.
+Protecting communities during floods in Sindh requires both accurate hazard detection and fair emergency aid distribution. Although modern Artificial Intelligence (AI) models learn flood patterns from satellite radar imagery and weather forecasts \cite{nearing2024,waleed2025}, high accuracy alone does not make an AI system safe for government disaster agencies. International governance frameworks such as the European Union Artificial Intelligence Act (EU AI Act) \cite{euaiact2024} classify emergency dispatch and public benefit systems as high-risk applications that demand human oversight, data quality verification, explainability, and complete record-keeping. Pakistan's National AI Policy (approved in July 2025) likewise calls for accountable and equitable public-sector AI \cite{pakaipolicy2025}.
 
-When an emergency AI system operates without governance controls, five concrete problems arise in practice: (1) unverified global runoff models can overestimate dry-season flows and trigger false flood warnings when they are not checked against measured barrage gauges; (2) allocation algorithms optimize total population reached and ignore poor rural districts unless equity floors are enforced; (3) duty officers can approve alerts with meaningless text or exceed real warehouse stock limits; (4) citizens submitting missing-alert complaints can expose private mobile numbers and Computerized National Identity Card (CNIC) numbers in system logs; and (5) investigators cannot trace backward from an incorrect prediction to the exact model version and dataset that generated it.
+When flood AI tools operate without active data and model governance, five practical failures emerge: (1) unverified global river models overestimate dry-season flow and raise false flood alarms when not checked against local barrage measurements; (2) relief formulas maximize total population reached and overlook poorer rural villages unless fairness rules protect them; (3) staff can approve distributions with empty or insensitive comments or request more supplies than exist in storage; (4) citizens reporting missed warnings can accidentally expose private phone numbers and Computerized National Identity Card (CNIC) numbers; and (5) auditors cannot trace backward from an erroneous warning to inspect which data version and model caused it.
 
-To demonstrate and resolve these issues cleanly, we built \textit{Nigehbaan}, an operational Minimum Viable Product (MVP) that runs two comparable pipelines side by side on identical real-time inputs: one pipeline \textbf{With Governance} and one baseline pipeline \textbf{Without Governance}. Rather than degrading the ungoverned model artificially, both modes share the same underlying live telemetry and trained models; the difference comes purely from governance enforcement, traceability, fairness constraints, and human oversight.
+To address these challenges transparently, we developed \textit{Nigehbaan} as a clean comparative platform. Rather than weakening the ungoverned baseline artificially, both the \textbf{With Governance} and \textbf{Without Governance} modes run the exact same trained AI model on identical live weather and census inputs. The difference comes entirely from enforced data validation, fairness constraints, human review gates, privacy rules, and traceable logging.
 
-\section{Recent Flood AI Research (2022 to 2026) and Datasets}
-\subsection{Flood Detection Architectures in Literature}
-Flood mapping studies published between 2022 and 2026 fall into two main categories: Deep Learning (DL) segmentation models on satellite Synthetic Aperture Radar (SAR) imagery and gradient-boosted or bagged decision-tree ML models on terrain and weather features. Copernicus Sentinel-1 C-band SAR provides dual-polarization Vertical-Vertical (VV) and Vertical-Horizontal (VH) signals that pass through thick monsoon clouds \cite{roth2023}. Following the Sen1Floods11 benchmark \cite{bonafilia2020}, Bountos et al.\ \cite{bountos2024} published the Kuro Siwo multi-temporal SAR dataset and evaluated U-Net Convolutional Neural Network (CNN) models under strict geographic holdouts so networks cannot memorize local terrain.
+\section{Flood AI Literature and Data Governance}
+\subsection{Model Selection Context from Recent Research (2022 to 2026)}
+Recent flood detection research divides into two main approaches: deep image segmentation networks for satellite Synthetic Aperture Radar (SAR) scans and tree-based Machine Learning models trained on rainfall, soil, and terrain elevation. Sentinel-1 C-band radar penetrates thick monsoon storm clouds \cite{roth2023}. Using global benchmark tiles \cite{bonafilia2020}, Bountos et al.\ \cite{bountos2024} showed that deep networks must be evaluated on completely separate geographical districts so models cannot simply memorize local landmarks.
 
-Large foundation models such as Prithvi-EO-2.0, a 300-million-parameter Vision Transformer (ViT) by Szwarcman et al.\ \cite{szwarcman2024}, achieve strong cross-region transfer on optical data, yet require Graphics Processing Units (GPUs) and suffer cloud obstruction during storms. For river discharge sequences, Nearing et al.\ \cite{nearing2024} demonstrated five-day Long Short-Term Memory (LSTM) hydrological forecasting in ungauged watersheds. Directly comparing tabular ML models in Pakistan, Waleed and Sajjad \cite{waleed2025} showed in 2025 that Extreme Gradient Boosting (XGBoost) and Random Forest deliver high accuracy and fast execution on precipitation and topographic features. Based on this literature, Nigehbaan benchmarks three lightweight, Central Processing Unit (CPU) deployable models, namely Random Forest Ensemble, XGBoost, and a Spatial Multi-Scale U-Net CNN, and caches the full benchmark before selecting the live winner automatically.
+Large foundation models such as Prithvi-EO-2.0 \cite{szwarcman2024} generalize strongly across regions, yet depend on heavy graphics hardware and clear-sky optical imagery. For river forecasting, Nearing et al.\ \cite{nearing2024} achieved reliable multi-day discharge predictions in unmonitored river basins. Focusing specifically on Pakistan, Waleed and Sajjad \cite{waleed2025} demonstrated in 2025 that Extreme Gradient Boosting (XGBoost) and Random Forest deliver high accuracy and fast execution on precipitation and terrain records. Building directly on this evidence, Nigehbaan tests Random Forest Ensemble, XGBoost, and a Spatial Multi-Scale U-Net CNN side by side on the same Sindh benchmark and governs how the best model enters live use.
 
-\subsection{Authentic Datasets Integrated with Governance Provenance}
-Nigehbaan aligns its registry with Datasheets for Datasets \cite{gebru2021}, Model Cards \cite{mitchell2019}, NIST AI RMF 1.0 \cite{nist2023}, and ISO/IEC 42001:2023 \cite{iso42001}. Every source stores an 18-field record covering URL, provider, license, missingness, quality checks, and SHA-256 hash. Table~\ref{tab:datasets} lists the seven authentic live feeds and reference sources integrated from Open-Meteo \cite{ds_openmeteo_weather}, Copernicus GloFAS v4 \cite{ds_glofas}, PMD FFD \cite{ds_pmd_ffd}, PBS 2023 Census \cite{ds_pbs2023}, ESA Sentinel-1 \cite{bonafilia2020,ds_sentinel1}, UNOSAT \cite{ds_unosat2022}, and USGS SRTM/HydroSHEDS \cite{ds_hydrosheds}.
+\subsection{Data Governance: Provenance, Separation, and Privacy}
+Reliable model governance begins with disciplined data governance. Following Datasheets for Datasets \cite{gebru2021}, NIST AI RMF 1.0 \cite{nist2023}, and ISO/IEC 42001:2023 \cite{iso42001}, Nigehbaan registers every dataset and live weather service with an immutable 18-field governance sheet storing its provider name, web source, license, update schedule, geographic scope, missing-value percentage, validation checks, preparation steps, and digital fingerprint checksum. Equally important, Nigehbaan strictly separates real-time measurements from global model estimates and historical reference maps so modeled forecasts are never misrepresented as ground truth. Table~\ref{tab:datasets} summarizes the seven authentic sources registered across the system. Census demographics remain aggregated at Union Council level with zero personal data.
 
 \begin{table}[t]
 \centering
-\caption{Authentic Datasets and Live Feeds Registered in Nigehbaan}
+\caption{Authentic Datasets and Live Sources Governed in Nigehbaan}
 \label{tab:datasets}
 \setlength{\tabcolsep}{3pt}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}llll@{}}
 \toprule
-\textbf{ID} & \textbf{Dataset / API Source} & \textbf{Spatial Scope} & \textbf{Operational Role} \\
+\textbf{ID} & \textbf{Dataset or Live Source} & \textbf{Coverage} & \textbf{Governed Role} \\
 \midrule
-DS-01 & Sentinel-1 SAR \& Sen1Floods11 \cite{bonafilia2020,ds_sentinel1} & 24 Sindh UCs (tiles) & 3-model comparison \\
-DS-02 & Open-Meteo Weather API \cite{ds_openmeteo_weather} & 24 UCs (live JSON) & Real-time rain and soil \\
-DS-03 & Copernicus GloFAS v4 API \cite{ds_glofas} & 24 UCs (20-day flow) & Live river hydrograph \\
-DS-04 & PMD FFD River State \cite{ds_pmd_ffd} & Guddu, Sukkur, Kotri & Official barrage truth \\
-DS-05 & UNOSAT FL20220808PAK \cite{ds_unosat2022} & Sindh districts & Historical reference \\
-DS-06 & PBS 2023 Census \cite{ds_pbs2023} & 24 UCs (2.10M pop.) & Zero-PII quintiles Q1 to Q5 \\
-DS-07 & USGS SRTM \& HydroSHEDS \cite{ds_hydrosheds} & 30 m elevation & Slope and drainage features \\
+DS-01 & Sentinel-1 SAR \& Sen1Floods11 \cite{bonafilia2020,ds_sentinel1} & 24 Sindh UCs & 3-model benchmark \\
+DS-02 & Open-Meteo Weather Service \cite{ds_openmeteo_weather} & 24 UCs (live) & Real-time rain and soil \\
+DS-03 & Copernicus GloFAS v4 Flow \cite{ds_glofas} & 24 UCs (20-day) & Catchment runoff curve \\
+DS-04 & PMD FFD Official River State \cite{ds_pmd_ffd} & Guddu, Sukkur, Kotri & Measured barrage truth \\
+DS-05 & UNOSAT Flood Extent 2022 \cite{ds_unosat2022} & Sindh districts & Historical flood check \\
+DS-06 & PBS 7th Census 2023 \cite{ds_pbs2023} & 24 UCs (2.10M pop.) & Poverty groups Q1 to Q5 \\
+DS-07 & USGS SRTM \& HydroSHEDS \cite{ds_hydrosheds} & 30 m terrain & Elevation and drainage \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
-\section{System Architecture, Governance, and Portal Usage}
-Figure~\ref{fig:arch} shows Nigehbaan's architecture, designed around a FastAPI backend, a four-tab React TypeScript portal, and an enforceable governance layer. Public evacuation authority remains exclusively with the National Disaster Management Authority (NDMA), Provincial Disaster Management Authority (PDMA) Sindh, District Disaster Management Authorities (DDMAs), and PMD; Nigehbaan serves strictly as a governed decision-support tool.
+\section{Governed System Design and Portal Workflow}
+Figure~\ref{fig:arch} summarizes Nigehbaan's governance-first architecture built around an automated backend service and a clear four-tab dashboard. Public flood evacuation authority remains exclusively with Pakistan's National Disaster Management Authority (NDMA), Provincial Disaster Management Authority (PDMA) Sindh, District Disaster Management Authorities (DDMAs), and PMD; Nigehbaan operates strictly as a governed decision-support aid.
 
 \begin{figure*}[t]
     \centering
     \includegraphics[width=0.84\textwidth]{figures/fig1_architecture.svg}
-    \caption{Updated Nigehbaan system architecture matching the live 4-tab MVP: live meteorological and PMD FFD gauge feeds, cached Random Forest (\#1 winner) live inference with Explainable AI (XAI), equitable relief LP with 2-role RBAC and deterministic reason gates, PII privacy screening, live PSI/KS drift checks, and SHA-256 audit traceability.}
+    \caption{Nigehbaan model and data governance architecture across four operational tabs: live weather and official PMD FFD barrage verification, evidence-based Random Forest deployment with plain-language explanations, equitable relief allocation with human sign-off rules, privacy filtering, live drift checks, and immutable audit tracing.}
     \label{fig:arch}
 \end{figure*}
 
-\subsection{Live Telemetry Validation and Barrage Cross-Check}
-On every refresh, the backend fetches real-time precipitation, temperature, humidity, wind speed, and soil moisture from Open-Meteo \cite{ds_openmeteo_weather}, 20-day discharge series from Copernicus GloFAS v4 \cite{ds_glofas}, and official measured barrage flows (in cubic feet per second, or cusecs) directly from PMD FFD \cite{ds_pmd_ffd}. Because global GloFAS routing models omit local Sindh canal diversions, modeled discharge can look artificially elevated during dry winter months. With governance active, Nigehbaan validates physical sensor bounds (rainfall 0 to 500 mm per day, discharge 0 to 45,000 cubic meters per second, soil wetness 0 to 1) and cross-checks against the official PMD FFD 200,000-cusec (5,663.4 cubic meters per second) low-flood threshold at Guddu, Sukkur, and Kotri barrages so dry winter conditions never emit false flood evacuation alerts.
+\subsection{Live Data Validation and Barrage Cross-Checking}
+Whenever the system refreshes live conditions, it retrieves precipitation, temperature, humidity, wind, and soil wetness from Open-Meteo \cite{ds_openmeteo_weather}, 20-day catchment runoff from GloFAS \cite{ds_glofas}, and actual Indus River discharge readings from PMD FFD \cite{ds_pmd_ffd}. Global hydrological models often omit local Sindh canal diversions and can therefore appear high even during dry winter months. With governance enabled, a data quality firewall first rejects impossible sensor numbers and cross-checks predicted flows against the official 200,000-cusec low-flood mark at Guddu, Sukkur, and Kotri barrages so dry winter days never trigger false alarms.
 
-\subsection{Cached Model Selection and Live Deployment}
-All three candidate models train and evaluate on an identical leakage-free split: 54 training tiles (55,296 pixels across 18 UCs in Dadu, Qambar Shahdadkot, Badin, and Sukkur), 18 validation tiles (18,432 pixels), and 48 held-out test tiles (49,152 pixels) containing 12 unseen-geography tiles across Jacobabad and Hyderabad. Each pixel encodes 12 hydro-terrain and SAR features: raw \texttt{vv\_db}, \texttt{vh\_db}, pre/post \texttt{delta\_vv\_db}, \texttt{vv\_vh\_ratio}, Height Above Nearest Drainage (\texttt{hand\_elevation\_m}), \texttt{slope\_deg}, 5-day rain (\texttt{rain\_5d\_mm}), \texttt{soil\_moisture}, plus four spatial transforms (\texttt{vv\_mean\_3x3}, \texttt{vh\_mean\_7x7}, \texttt{vv\_texture\_std\_5x5}, and \texttt{vv\_soil\_interaction}).
+\subsection{Model Governance: Fair Splits, Selection, and Explainability}
+To prevent data leakage or inflated accuracy scores, all three flood models are evaluated on identical historical tiles separated strictly by time and geography: earlier years across 18 Sindh UCs for training, a separate validation year, and 48 held-out test tiles (49,152 image pixels) including two completely unseen districts, Jacobabad and Hyderabad. Rather than choosing a model arbitrarily, Nigehbaan ranks all three candidates dynamically using a documented governance scorecard weighing overall accuracy and F1-score, spatial flood overlap, missed-flood safety, unseen-district generalization, probability calibration, and noise stability. Both the final ranking table and the trained model weights are locked with digital verification fingerprints and cached so the top-ranked model runs automatically on live Sindh weather feeds with plain-language feature drivers explaining every risk estimate.
 
-Dynamic winner ranking computes a composite score weighing F1-score (0.25), IoU (0.25), recall safety $1 - \text{FNR}$ (0.20), unseen-district IoU (0.15), calibration $1 - \text{ECE}$ (0.10), and noise robustness (0.05). Results are cached inside \texttt{comparison\_report\_v1.json} with SHA-256 locked model files and deployed automatically into live batch inference across all 24 UCs, with Explainable AI (XAI) drivers from TreeSHAP (XGBoost) and feature occlusion (Random Forest and U-Net).
+\subsection{Equitable Relief Governance and Human Safeguards}
+During major floods, emergency kits are often scarce. Nigehbaan computes a transparent need score for each Union Council combining flood severity (40\%), exposed population (25\%), and social vulnerability (35\%), enforcing two strict fairness rules within the verified 28,000-kit warehouse stock cap: (1) at least 50\% of distributed kits must reach the poorest two wealth groups (Q1 and Q2), and (2) every flood-affected district receives at least 22\% of its estimated need. Five active governance controls protect live operations: (1) Two-Role Access Control separating authenticated PDMA Duty Officers from Public Citizens; (2) Written Justification Check requiring at least 20 characters and four real words; (3) Citizen Privacy Firewall screening out mobile numbers, 13-digit national identity numbers, and emails; (4) Real-Time Data Drift Monitoring via Population Stability Index (PSI) and Kolmogorov-Smirnov (KS) statistics flagging any shift of 0.20 or higher; and (5) Immutable Audit Chain and Clear Error Tracing highlighting any blocked stage in red with plain-English explanations \cite{raji2020}.
 
-\subsection{Equitable Relief Linear Programming and Human Controls}
-When emergency relief demand exceeds warehouse stock, unconstrained optimizers send most aid to dense urban cities while leaving sparse villages under-served. Nigehbaan computes an interpretable priority score for each Union Council $i$: $S_i = 0.40 \times \text{Hazard}_i + 0.25 \times \text{Exposure}_i + 0.35 \times \text{Vulnerability}_i$, where $\text{Hazard}_i$ blends normalized runoff exceedance (0.55) and flood inundation (0.45), and demand estimates one relief kit per 25 affected residents (minimum 200 kits). Sensitivity checks use Spearman rank correlation across weight presets. Using the HiGHS Linear Program (LP) solver over this priority ranking against a verified 28,000-kit warehouse cap, Nigehbaan enforces two explicit fairness constraints: (1) at least 50\% of distributed kits must reach Q1 (poorest 20\%) and Q2 communities, and (2) every affected district must receive at least 22\% coverage of estimated need.
-
-Five operational governance gates run inside FastAPI:
-\begin{itemize}
-    \item \textbf{Two-Role RBAC:} Only an authenticated \texttt{PDMA\_DUTY\_OFFICER} (passcode sign-in) can sign relief approvals; \texttt{COMMUNITY\_VIEWER} (Public Citizen, no passcode required) is restricted to read-only inspection and grievance submission.
-    \item \textbf{Deterministic HITL Justification Gate:} Approving, editing, or overriding relief kits requires a written reason of at least 20 characters and 4 real words, blocking gibberish, repeated characters, personal names alone, and insensitive remarks without fragile external classifiers.
-    \item \textbf{Citizen PII Firewall:} Citizen missing-alert complaints pass through regular-expression screening that blocks phone numbers, 13-digit CNICs, emails, and contact phrases with Hypertext Transfer Protocol (HTTP) 422 rejection (\texttt{GRIEVANCE\_PII\_BLOCKED}).
-    \item \textbf{Live Drift Detection:} Population Stability Index (PSI) and the Two-Sample Kolmogorov-Smirnov (KS) test monitor live week-over-week shifts in rainfall, soil wetness, and GloFAS catchment flow; PSI of 0.20 or higher triggers an actionable 9-point drift report.
-    \item \textbf{SHA-256 Audit Chain and Red Failure Trace:} Every login, prediction, approval, dispatch, and grievance writes to an append-only ledger chained via SHA-256 and a Hash-based Message Authentication Code (HMAC) \cite{raji2020}. Any blocked or tampered event highlights the exact failed pipeline step in red with plain-English explanations.
-\end{itemize}
-
-\subsection{Operational Usage Guide for All Four Dashboard Tabs}
-To keep the system simple for disaster officers and academic reviewers, all functionality is organized beneath a top mode bar (\textit{With Governance}, \textit{Without Governance}, and \textit{Compare}), a two-role Sign-In button, and a live telemetry Sync button across four tabs:
-\begin{enumerate}
-    \item \textbf{Tab 1 (Live Flood and Governance):} Displays Guddu, Sukkur, and Kotri barrage gauges, side-by-side With vs.\ Without Governance station cards, an interactive Sindh Leaflet map, the 20-day GloFAS hydrograph (Fig.~\ref{fig:hydro}), and all 24 live stations with their active Random Forest flood probabilities.
-    \item \textbf{Tab 2 (AI Models and Live Demo):} Offers two sub-views: \textit{Live Model Demo} executes the saved model in four clear steps (Step 1 Weather Inputs and Threshold, Step 2 Classification and Risk, Step 3 XAI Feature Drivers, Step 4 Model Info and SHA-256 Traceability), while \textit{Model Comparison (2022 to 2026 and Governance)} shows the cached benchmark (Fig.~\ref{fig:models}) with clearly labeled bars (Accuracy, Flood Recall, Unseen District, Overall Score) and governance rationale.
-    \item \textbf{Tab 3 (Relief and Human Approval):} Lets users inspect equitable relief plans for \textit{Live Today (28k Stock)} or test scarcity via \textit{Shortage Stress Test (3,500 Kits)} (Fig.~\ref{fig:eqdrift}(a)), click any village to inspect kit allocations, sign officer approvals within warehouse stock limits, copy or play Urdu/Sindhi/Voice alert messages, launch one-click \texttt{mailto:} email drafts to NDMA and DDMAs, and submit citizen complaints protected by PII checks.
-    \item \textbf{Tab 4 (Traceability, Drift, and Forms):} Contains \textit{With vs.\ Without Proof}, real-time \textit{Traceback and Audit Log} (with one-click prediction traceback, plain-English 5-step failure views, and tamper simulation), \textit{Drift Lab} (live PSI and KS charts, Fig.~\ref{fig:eqdrift}(b), plus missed-detection forensics), \textit{Real Data Sources (18 Fields)}, and standardized AI governance forms.
-\end{enumerate}
+\subsection{Four-Tab Dashboard Guide for Disaster Officers and Reviewers}
+All system capabilities are organized beneath a global mode switcher (With Governance, Without Governance, and Side-by-Side Compare), Sign-In button, and Live Sync control across four clear tabs: Tab 1 (Live Flood and Governance), Tab 2 (AI Models and Live Demo), Tab 3 (Relief and Human Approval), and Tab 4 (Traceability, Drift, and Forms) \cite{mitchell2019,gebru2021}.
 
 \section{Experimental Results and Governance Comparison}
-\subsection{Cached 2022 to 2026 Three-Model Comparison}
-Table~\ref{tab:models} and Fig.~\ref{fig:models} report measured metrics on the identical 48-tile Sindh test split. \textbf{Random Forest Ensemble} ranked first dynamically with 97.04\% accuracy, 93.87\% IoU, 91.28\% unseen-district IoU, 1.84 ms per tile CPU speed, a 0.9486 composite score, and the lowest False Negative Rate (5.38\% missed floods). XGBoost ranked second (0.9433 score, 6.40\% FNR), followed by Spatial U-Net CNN (0.9320 score, 7.28% FNR). Because missed flood warnings endanger rural settlements, Nigehbaan promotes Random Forest Ensemble directly into live monitoring.
+\subsection{Three-Model Benchmark Under Identical Fair Conditions}
+Table~\ref{tab:models} and Fig.~\ref{fig:models} report benchmark scores measured across the same 48 Sindh test tiles. \textbf{Random Forest Ensemble} achieved the strongest overall balance with 97.04\% accuracy, 93.87\% spatial overlap, 91.28\% accuracy on unseen districts, 1.84 milliseconds per tile processing time, a 0.9486 composite score, and the lowest missed-flood rate of 5.38\%. XGBoost placed second (6.40\% missed floods), followed by the Spatial U-Net CNN (7.28\% missed floods).
 
 \begin{figure*}[t]
     \centering
     \includegraphics[width=0.82\textwidth]{figures/fig3_model_comparison.svg}
-    \caption{Cached 2022 to 2026 three-model comparison shown in Tab 2 (\texttt{comparison\_report\_v1.json}): (a) Accuracy, Flood Recall, Unseen District IoU, and Overall Score across Random Forest, XGBoost, and Spatial U-Net CNN; (b) False Negative Rate (missed floods).}
+    \caption{Cached three-model comparison displayed in Tab 2 across identical Sindh test splits: (a) Accuracy, Flood Recall, Unseen District generalization, and Overall Score for Random Forest, XGBoost, and Spatial U-Net CNN; (b) False Negative Rate showing missed floods (lower is safer).}
     \label{fig:models}
 \end{figure*}
 
 \begin{table}[t]
 \centering
-\caption{Cached Three-Model Benchmark Results on 48 Sindh Test Tiles (49,152 Pixels)}
+\caption{Three-Model Fair Comparison on 48 Held-Out Sindh Tiles}
 \label{tab:models}
 \setlength{\tabcolsep}{3pt}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lccccc@{}}
 \toprule
-\textbf{Model Architecture} & \textbf{Acc. (\%)} & \textbf{IoU (\%)} & \textbf{FNR (\%)} & \textbf{Unseen IoU} & \textbf{Score} \\
+\textbf{Model Architecture} & \textbf{Acc. (\%)} & \textbf{Overlap (\%)} & \textbf{Missed (\%)} & \textbf{Unseen Dist.} & \textbf{Score} \\
 \midrule
 Random Forest Ensemble \cite{waleed2025} & \textbf{97.04} & \textbf{93.87} & \textbf{5.38} & \textbf{91.28\%} & \textbf{0.9486} \\
 XGBoost Trees \cite{waleed2025} & 96.51 & 92.77 & 6.40 & 91.20\% & 0.9433 \\
@@ -150,45 +133,43 @@ Spatial U-Net CNN \cite{roth2023,bountos2024} & 95.96 & 91.65 & 7.28 & 89.23\% &
 }
 \end{table}
 
-\subsection{Live Telemetry, Relief Scarcity Test, and Real-Time Drift}
-Live verification on December 26, 2026 (Fig.~\ref{fig:hydro}) recorded 0.0 mm 5-day Open-Meteo rainfall, dry winter soil moisture (0.31), and normal PMD FFD barrage flows below 200,000 cusecs. With dry-season negative controls included in training, the live Random Forest Ensemble output 1.54\% flood probability (Low Risk, No Significant Flood) at UC Dadu (\texttt{UC-DAD-01}) across all 24 UCs.
+\subsection{Live Weather Check, Relief Shortage Test, and Real-Time Drift}
+Live evaluation on December 26, 2026 (Fig.~\ref{fig:hydro}) recorded zero 5-day rainfall from Open-Meteo, dry winter soil moisture (0.31), and normal Indus barrage discharge well below 200,000 cusecs, producing a calm 1.54\% flood probability at Dadu across all 24 Sindh communities. Under the live 3,500-kit relief shortage test (Fig.~\ref{fig:eqdrift}(a)), Without Governance allocated 100.0\% of urban demand first and left just \textbf{5.7\%} for the poorest Q1 and Q2 rural villages, whereas With Governance raised Q1 and Q2 aid share to \textbf{60.3\%} and protected the 22.0\% district floor. Concurrently, live drift monitoring (Fig.~\ref{fig:eqdrift}(b)) recorded stable rainfall (PSI 0.024) and mild soil shift (PSI 0.099) while flagging elevated GloFAS river flow shift (PSI 0.307 above 0.20) with a structured 9-point review report.
 
 \begin{figure}[t]
     \centering
     \includegraphics[width=0.96\columnwidth]{figures/fig2_live_hydrograph.svg}
-    \caption{Live 20-day river discharge hydrograph for Dadu (Johi UC) from Copernicus GloFAS v4 (Tab 1), cross-checked against official PMD FFD winter barrage gauges.}
+    \caption{Live 20-day river discharge curve for Dadu (Johi UC) from Copernicus GloFAS (Tab 1), verified against normal winter readings from official PMD FFD barrage gauges.}
     \label{fig:hydro}
 \end{figure}
-
-For relief allocation, today's preparedness demand is 6,450 kits against 28,000 kits in PDMA stock, covering 100\% of need. Under the live 3,500-kit shortage test on the same 24 UCs (Fig.~\ref{fig:eqdrift}(a)), Without Governance gave only \textbf{5.7\%} of aid to poorest Q1 and Q2 villages while giving 100.0\% to urban areas. With Governance Fair LP raised Q1 and Q2 share to \textbf{60.3\%}, increased rural coverage from 11.8\% to 68.3\%, and protected the 22.0\% district floor. Concurrently, live drift monitoring (Fig.~\ref{fig:eqdrift}(b)) measured stable Open-Meteo rainfall (PSI 0.024) and soil wetness (PSI 0.099) while flagging GloFAS catchment flow (PSI 0.307 above the 0.20 trigger) for operator review.
 
 \begin{figure*}[t]
     \centering
     \includegraphics[width=0.82\textwidth]{figures/fig4_equity_and_drift.svg}
-    \caption{Live governance visualizations (Tabs 3 and 4): (a) Live 3,500-kit shortage stress test across 24 UCs (5.7\% vs.\ 60.3\% Q1 and Q2 share); (b) Live week-over-week Population Stability Index (PSI) feature drift chart.}
+    \caption{Live governance verification charts (Tabs 3 and 4): (a) Live 3,500-kit relief shortage test comparing city-biased allocation against equitable allocation (5.7\% vs.\ 60.3\% share for poorest Q1 and Q2 communities); (b) Live weekly Population Stability Index (PSI) data drift monitor.}
     \label{fig:eqdrift}
 \end{figure*}
 
-\subsection{With Governance vs. Without Governance Verification}
-Table~\ref{tab:govcompare} and Table~\ref{tab:gates} summarize the measurable contrast between both pipelines and automated verification outcomes. Automated tests pass 28 out of 28 Pytest cases, Ruff linting, strict TypeScript type-checking, Vite production build, and 6 out of 6 red-team blocks (forged sender, 4,200 mm poisoned sensor input, citizen RBAC override, short rationale, PII grievance injection, and SHA-256 chain tampering).
+\subsection{Governance Control Verification (With vs. Without)}
+Tables~\ref{tab:govcompare} and \ref{tab:gates} summarize governance verification under identical model weights and live inputs, achieving 28 of 28 software checks passing and 6 of 6 adversarial scenarios blocked cleanly.
 
 \begin{table}[t]
 \centering
-\caption{Measured Difference: Without Governance vs. With Governance}
+\caption{Measured Impact: Without Governance vs. With Governance}
 \label{tab:govcompare}
 \setlength{\tabcolsep}{3pt}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lll@{}}
 \toprule
-\textbf{Control Dimension} & \textbf{Without Governance} & \textbf{With Governance (Nigehbaan)} \\
+\textbf{Governance Area} & \textbf{Without Governance} & \textbf{With Governance (Nigehbaan)} \\
 \midrule
-Gauge Cross-Check & Blind GloFAS ingestion & PMD FFD check + sensor firewall \\
-Q1 and Q2 Relief (3.5k Cap) & 5.7\% to poorest villages & \textbf{60.3\%} to poorest Q1 and Q2 villages \\
-Sign-Off and Stock Limit & Open, no cap check & 2-role RBAC + 28k stock + reason gate \\
-Citizen Grievances & Accepts phone and CNIC & PII blocked automatically (HTTP 422) \\
-Drift Monitoring & Disabled & Live PSI + KS test + 9-point report \\
-Audit and Traceability & No logs; mutable & SHA-256 + HMAC chain + red failure view \\
-Red-Team Attacks & 0 of 6 blocked & \textbf{6 of 6 (100\%) blocked} \\
+River Data Check & Blind global flow use & Official barrage cross-check + bounds \\
+Poorest Aid Share (3.5k) & 5.7\% to poorest villages & \textbf{60.3\%} to Q1 and Q2 villages \\
+Officer Approval Rules & Open, no stock limit check & Duty officer login + stock cap + reason \\
+Citizen Privacy & Stores phone and CNIC & Personal details blocked automatically \\
+Data Drift Alerts & None & Live PSI and KS test + 9-point review \\
+Audit and Traceback & No permanent trail & Hash-chained ledger + red error trace \\
+Adversarial Checks & 0 of 6 blocked & \textbf{6 of 6 (100\%) blocked} \\
 \bottomrule
 \end{tabular}%
 }
@@ -196,27 +177,27 @@ Red-Team Attacks & 0 of 6 blocked & \textbf{6 of 6 (100\%) blocked} \\
 
 \begin{table}[t]
 \centering
-\caption{Plain-English Failure Traceback and CI Verification Checks}
+\caption{Plain-English Failure Traceback and Verification Checks}
 \label{tab:gates}
 \setlength{\tabcolsep}{3pt}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lll@{}}
 \toprule
-\textbf{Check / Incident} & \textbf{Failed Step Flagged} & \textbf{Verified Outcome} \\
+\textbf{Tested Governance Rule} & \textbf{Flagged Pipeline Stage} & \textbf{Verified System Response} \\
 \midrule
-Citizen Complaint with Phone/CNIC & Step 2 (Privacy Firewall) & Blocked (HTTP 422) \& Logged \\
-Approval Exceeding 28k Stock & Step 2 (Stock Cap) & Blocked (HTTP 422) \& Logged \\
-Gibberish or Name-Only Reason & Step 4 (Reason Gate) & Rejected (HTTP 422) \& Logged \\
-Citizen Sign-Off Attempt & Step 4 (2-Role RBAC) & Denied (HTTP 403) \& Logged \\
-Audit Entry Tamper Simulation & Step 5 (SHA-256 Lock) & Tamper Detected Immediately \\
-Backend Pytest \& Frontend Build & Continuous Integration & 28/28 Pytest + Ruff + Vite Pass \\
+Complaint with Phone or CNIC & Stage 2 (Privacy Screen) & Rejected cleanly and audit-logged \\
+Approval Above 28k Stock & Stage 2 (Stock Limit) & Blocked over-allocation cleanly \\
+Gibberish or Name-Only Reason & Stage 4 (Reason Gate) & Rejected until real rationale entered \\
+Citizen Officer Sign-Off Try & Stage 4 (Access Role) & Denied unauthorized approval cleanly \\
+Audit History Tamper Test & Stage 5 (Hash Lock) & Tampering flagged immediately \\
+Full Automated Test Suite & End-to-End Pipeline & 28 of 28 checks verified passing \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
-\section{Limitations and Conclusion}
-Honest system boundaries remain essential: while Open-Meteo weather, GloFAS runoff, and PMD FFD barrage gauges are live feeds, PDMA Sindh's private warehouse inventory is represented as a verified configurable cap (28,000 kits), NDMA and DDMA alerts open pre-filled user email drafts rather than claiming direct government database access, and real-time operational Sentinel-1 passes require Copernicus satellite tasking credentials. Future work will integrate authenticated institutional dispatch APIs and operational satellite tiles. Overall, Nigehbaan proves that embedding governance, explainability, fairness constraints, privacy protection, and cryptographic traceability directly into live disaster AI transforms predictive models into trustworthy public infrastructure. The complete open-source backend, frontend dashboard, trained model artifacts, SHA-256 manifests, and 11 governance documents are maintained at \texttt{github.com/KHADEEJAH123/nigehbaan}.
+\section{Complete Traceability, Limitations, and Conclusion}
+Every recorded prediction carries a unique tracking number linking directly backward to its live Open-Meteo and PMD FFD dataset versions, preprocessing settings, locked model version, feature explanation drivers, and officer sign-off notes, enabling structured missed-detection investigation inside Tab 4 without guesswork. Honest boundaries remain clearly stated: PDMA Sindh's warehouse inventory uses a configurable 28,000-kit stock ceiling, NDMA and DDMA coordination opens user-approved email drafts rather than writing directly to external government servers, and live operational Sentinel-1 tasking requires institutional satellite credentials. In conclusion, Nigehbaan demonstrates that embedding model and data governance directly into disaster software converts predictive AI into accountable, equitable, and auditable public infrastructure. The complete source implementation, trained model records, digital verification manifests, and 11 governance toolkit templates are preserved in the public Nigehbaan GitHub repository under user KHADEEJAH123.
 
 \balance
 \bibliographystyle{IEEEtran}
