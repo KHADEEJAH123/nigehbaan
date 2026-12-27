@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -57,7 +58,8 @@ app.add_middleware(
 # In-memory operational state seeded deterministically on startup
 _EVAL_CACHE: dict[str, Any] = {}
 _LIVE_CACHE: dict[str, Any] = {"data": None, "expires_at": None}
-_LIVE_TTL = timedelta(minutes=10)
+_LIVE_TTL = timedelta(minutes=30)
+_LIVE_DISK_CACHE_PATH = Path(__file__).resolve().parents[2] / "artifacts" / "live_sindh_last.json"
 _DEFAULT_LOG_PATH = Path(__file__).resolve().parents[2] / "logs" / "audit_ledger.jsonl"
 _AUDIT_LOG = TamperEvidentAuditLog(
     storage_path=os.environ.get("NIGEHBAAN_AUDIT_LOG_PATH") or _DEFAULT_LOG_PATH
@@ -86,6 +88,25 @@ def _get_eval() -> dict[str, Any]:
     return _EVAL_CACHE
 
 
+def _load_disk_live_cache() -> dict[str, Any] | None:
+    if not _LIVE_DISK_CACHE_PATH.exists():
+        return None
+    try:
+        return json.loads(_LIVE_DISK_CACHE_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _save_disk_live_cache(payload: dict[str, Any]) -> None:
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return
+    try:
+        _LIVE_DISK_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        _LIVE_DISK_CACHE_PATH.write_text(json.dumps(payload), encoding="utf-8")
+    except OSError:
+        pass
+
+
 def _get_live_sindh(refresh: bool = False) -> dict[str, Any]:
     now = datetime.now(timezone.utc)
     cached = _LIVE_CACHE["data"]
@@ -96,13 +117,25 @@ def _get_live_sindh(refresh: bool = False) -> dict[str, Any]:
         live = fetch_live_sindh_snapshot(list(_PROFILES.values()))
     except (httpx.HTTPError, ValueError) as exc:
         if cached is not None:
-            return {**cached, "stale_cache_warning": f"Live refresh failed: {exc}"}
+            return {**cached, "stale_cache_warning": f"Live refresh rate-limited or unavailable ({exc}); serving cached real telemetry."}
+        disk_cached = _load_disk_live_cache()
+        if disk_cached is not None:
+            _LIVE_CACHE["data"] = disk_cached
+            _LIVE_CACHE["expires_at"] = now + timedelta(minutes=5)
+            return {
+                **disk_cached,
+                "stale_cache_warning": (
+                    f"Upstream Open-Meteo rate-limited/unavailable ({exc}); "
+                    f"serving last verified real Open-Meteo + PMD FFD capture ({disk_cached.get('fetched_at_utc', 'cached')})."
+                ),
+            }
         raise HTTPException(
             status_code=502,
             detail=f"Unable to fetch live Open-Meteo data: {exc}",
         ) from exc
     _LIVE_CACHE["data"] = live
     _LIVE_CACHE["expires_at"] = now + _LIVE_TTL
+    _save_disk_live_cache(live)
     return live
 
 

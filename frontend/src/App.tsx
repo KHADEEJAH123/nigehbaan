@@ -47,8 +47,12 @@ function loadReceiverConfig(): ReceiverConfig {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<ReceiverConfig>;
       const savedUrl = (parsed.backendUrl || "").trim();
+      const isSavedLocal =
+        savedUrl.includes("127.0.0.1") || savedUrl.includes("localhost");
       const resolvedUrl =
-        !savedUrl || (IS_LOCAL_HOST && savedUrl === RENDER_BACKEND_URL)
+        !savedUrl ||
+        (IS_LOCAL_HOST && savedUrl === RENDER_BACKEND_URL) ||
+        (!IS_LOCAL_HOST && isSavedLocal)
           ? DEFAULT_BACKEND_URL
           : savedUrl;
       return {

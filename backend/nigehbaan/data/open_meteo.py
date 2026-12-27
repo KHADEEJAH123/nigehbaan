@@ -9,6 +9,7 @@ Sindh Union Councils without requiring API keys:
 from __future__ import annotations
 
 import re
+import time
 from datetime import datetime, timezone
 from typing import Any
 
@@ -164,6 +165,34 @@ def fetch_live_indus_barrages(
     return out
 
 
+def _get_with_retry(
+    http: httpx.Client,
+    url: str,
+    params: dict[str, Any],
+    max_attempts: int = 3,
+) -> httpx.Response:
+    """Perform GET with short backoff on HTTP 429/5xx transient upstream responses."""
+    last_exc: Exception | None = None
+    for attempt in range(max_attempts):
+        resp = http.get(url, params=params)
+        if resp.status_code not in {429, 502, 503, 504}:
+            resp.raise_for_status()
+            return resp
+        try:
+            resp.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            last_exc = exc
+        if attempt < max_attempts - 1:
+            retry_hdr = resp.headers.get("Retry-After", "")
+            try:
+                delay = min(3.0, max(0.8, float(retry_hdr)))
+            except ValueError:
+                delay = 1.0 * (attempt + 1)
+            time.sleep(delay)
+    assert last_exc is not None
+    raise last_exc
+
+
 def _normalize_batch_response(payload: Any, expected_count: int) -> list[dict[str, Any]]:
     if isinstance(payload, list):
         items = payload
@@ -251,10 +280,8 @@ def fetch_live_sindh_snapshot(
     owns_client = client is None
     http = client or httpx.Client(timeout=timeout_s)
     try:
-        w_resp = http.get(OPEN_METEO_WEATHER_URL, params=weather_params)
-        w_resp.raise_for_status()
-        f_resp = http.get(OPEN_METEO_FLOOD_URL, params=flood_params)
-        f_resp.raise_for_status()
+        w_resp = _get_with_retry(http, OPEN_METEO_WEATHER_URL, params=weather_params)
+        f_resp = _get_with_retry(http, OPEN_METEO_FLOOD_URL, params=flood_params)
     finally:
         if owns_client:
             http.close()

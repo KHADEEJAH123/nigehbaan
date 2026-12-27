@@ -50,6 +50,8 @@ export const ModelMonitoringPage: React.FC<Props> = ({
   const [liveEvents, setLiveEvents] = useState<any[]>([]);
   const [gaugeBias, setGaugeBias] = useState<any | null>(null);
   const [loadingLiveDrift, setLoadingLiveDrift] = useState<boolean>(false);
+  const [liveDriftError, setLiveDriftError] = useState<string>("");
+  const [reloadNonce, setReloadNonce] = useState<number>(0);
 
   const [tab, setTab] = useState<"drift" | "missed" | "versions">("drift");
   const [selectedDriftId, setSelectedDriftId] = useState<string>("");
@@ -59,6 +61,7 @@ export const ModelMonitoringPage: React.FC<Props> = ({
     let cancelled = false;
     const loadLiveDrift = async () => {
       setLoadingLiveDrift(true);
+      setLiveDriftError("");
       try {
         const res = await fetch(`${apiBase}/api/monitoring/live-drift`);
         if (res.ok) {
@@ -67,10 +70,18 @@ export const ModelMonitoringPage: React.FC<Props> = ({
             setLiveEvents(json.live_events);
             setGaugeBias(json.gauge_vs_model_bias || null);
             setSelectedDriftId((prev) => prev || json.live_events[0].event_id);
+          } else if (!cancelled) {
+            setLiveDriftError(`No live drift events returned from ${apiBase}/api/monitoring/live-drift.`);
           }
+        } else if (!cancelled) {
+          setLiveDriftError(`Backend returned HTTP ${res.status} at ${apiBase}/api/monitoring/live-drift.`);
         }
-      } catch {
-        // Leave empty when backend offline
+      } catch (err) {
+        if (!cancelled) {
+          setLiveDriftError(
+            `Could not reach backend (${apiBase}/api/monitoring/live-drift): ${err instanceof Error ? err.message : "network error"}.`,
+          );
+        }
       } finally {
         if (!cancelled) setLoadingLiveDrift(false);
       }
@@ -79,7 +90,7 @@ export const ModelMonitoringPage: React.FC<Props> = ({
     return () => {
       cancelled = true;
     };
-  }, [apiBase, liveData?.fetched_at_utc]);
+  }, [apiBase, liveData?.fetched_at_utc, reloadNonce]);
 
   const allDriftEvents = liveEvents;
   const drift = allDriftEvents.find((e) => e.event_id === selectedDriftId) || allDriftEvents[0];
@@ -367,11 +378,23 @@ export const ModelMonitoringPage: React.FC<Props> = ({
       {/* DRIFT DETECTION & 9-QUESTION INVESTIGATION */}
       {tab === "drift" && !drift && (
         <div className="card">
-          <p className="card-subtitle" style={{ margin: 0 }}>
-            {loadingLiveDrift
-              ? "Loading real-time PSI & KS drift telemetry from Open-Meteo, GloFAS v4 & PMD FFD…"
-              : "Live drift telemetry requires the FastAPI backend (http://127.0.0.1:8000/api/monitoring/live-drift)."}
-          </p>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}>
+            <p className="card-subtitle" style={{ margin: 0 }}>
+              {loadingLiveDrift
+                ? `Loading real-time PSI & KS drift telemetry from ${apiBase}…`
+                : liveDriftError ||
+                  `Live drift telemetry unavailable at ${apiBase}/api/monitoring/live-drift (the Render service may be waking up or rate-limited).`}
+            </p>
+            {!loadingLiveDrift && (
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={() => setReloadNonce((n) => n + 1)}
+              >
+                Retry Live Drift
+              </button>
+            )}
+          </div>
         </div>
       )}
       {tab === "drift" && drift && (
